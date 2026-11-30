@@ -7390,7 +7390,7 @@ function renderSubcontratistaDetalleHTML(empresa, esRestringido) {
         ${chipSeccionSubcontratista('trabajadores')}
         <div class="subcont-section-title">Documentación trabajadores</div>
       </div>
-      ${esRestringido ? `<button type="button" class="action-btn" style="margin-bottom:10px;" onclick="abrirFormTrabajadorSubcontratista()">${ic('trabajadores',14)} Agregar trabajador</button>` : ''}
+      ${(esRestringido || esAdminCompleto()) ? `<button type="button" class="action-btn" style="margin-bottom:10px;" onclick="abrirFormTrabajadorSubcontratista()">${ic('trabajadores',14)} Agregar trabajador</button>` : ''}
       <datalist id="protocolos-minsal-sugeridos">${PROTOCOLOS_MINSAL_SUGERIDOS.map(p => `<option value="${esc(p)}">`).join('')}</datalist>
       ${trabajadoresEmpresa.length
         ? trabajadoresEmpresa.map(t => bloqueDocTrabajador(empresa, t)).join('')
@@ -7721,7 +7721,8 @@ async function onSubirRespaldoTrabajador(inputEl, empresa, categoria, nombreTrab
 // opcionesObrasDisponibles() completo en este modo porque cargarTodo() nunca
 // carga Inspecciones/Incidentes para una cuenta subcontratista, ver arriba).
 function obrasPropiasSubcontratista() {
-  return [...new Set(allTrabajadores.filter(t => normalizarEmpresa(t.empresa) === normalizarEmpresa(miEmpresaSubcontratista)).map(t => t.obra).filter(Boolean))];
+  const empresa = miEmpresaSubcontratista || empresaSubcontratistaActual;
+  return [...new Set(allTrabajadores.filter(t => normalizarEmpresa(t.empresa) === normalizarEmpresa(empresa)).map(t => t.obra).filter(Boolean))];
 }
 function abrirFormTrabajadorSubcontratista() {
   const f = document.getElementById('form-trabajador-subcont');
@@ -7730,21 +7731,25 @@ function abrirFormTrabajadorSubcontratista() {
     obrasPropiasSubcontratista().map(o => `<option value="${esc(o)}"></option>`).join('');
   openPanel('panel-form-trabajador-subcont');
 }
-// Agregar trabajador desde la vista restringida de Subcontratista — a
-// diferencia de guardarTrabajador (el formulario completo, solo para admin),
-// acá la Empresa queda fija a la de la cuenta logueada (nunca viene de un
-// campo editable) y la escritura bifurca igual que onSubirDocSubcontratista:
-// si la cuenta no tiene acceso directo al Sheet/Drive, pasa por la Web App
-// (ver APPS_SCRIPT_WEBAPP_SUBCONTRATISTAS.js → agregarTrabajador); si lo
-// tiene, usa las mismas funciones genéricas de escritura que usa un admin.
-// Los campos que no pide este formulario (Contrato, Examen de Altura, datos
-// personales, etc.) quedan vacíos — el admin los puede completar después
-// desde la ficha del trabajador en el módulo Trabajadores, igual que con
-// cualquier alta inicial.
+// Agregar trabajador desde la vista restringida de Subcontratista O desde el
+// panel de admin/superadmin viendo el detalle de una empresa (ver el botón
+// "Agregar trabajador" en renderSubcontratistaDetalleHTML, visible con
+// esRestringido o esAdminCompleto()) — a diferencia de guardarTrabajador (el
+// formulario completo del módulo Trabajadores), acá la Empresa queda fija
+// (nunca viene de un campo editable): la de la cuenta logueada si es
+// subcontratista, o la que el admin tiene abierta (empresaSubcontratistaActual)
+// si no. La escritura bifurca igual que onSubirDocSubcontratista: si la
+// cuenta no tiene acceso directo al Sheet/Drive, pasa por la Web App (ver
+// APPS_SCRIPT_WEBAPP_SUBCONTRATISTAS.js → agregarTrabajador); si lo tiene
+// (siempre el caso de admin/superadmin), usa las mismas funciones genéricas
+// de escritura. Los campos que no pide este formulario (Contrato, Examen de
+// Altura, datos personales, etc.) quedan vacíos — se pueden completar
+// después desde la ficha del trabajador en el módulo Trabajadores, igual
+// que con cualquier alta inicial.
 async function guardarTrabajadorSubcontratista(ev) {
   ev.preventDefault();
   const f = ev.target;
-  const empresa = miEmpresaSubcontratista;
+  const empresa = miEmpresaSubcontratista || empresaSubcontratistaActual;
   if (!empresa) return;
   try {
     const fotoFile = f.foto.files[0];
@@ -7790,7 +7795,7 @@ async function guardarTrabajadorSubcontratista(ev) {
     toast('Trabajador agregado ✓', 'ok');
     closePanel('panel-form-trabajador-subcont');
     await cargarTodo(true);
-    mostrarModoSubcontratista(empresa);
+    refrescarDetalleSubcontratista(empresa);
   } catch (e) { toast(e.message, 'error'); }
 }
 async function onSubirDocGlobalSubcontratista(inputEl, item) {
