@@ -1986,7 +1986,8 @@ async function llamarWebAppSubcontratista(accion, datos, _esReintento) {
 // rowToSubcontratista) donde sí hace falta para editarRutSubcontratista.
 function allSubcontratistasDesdeProxy(empresa, subInfo) {
   return [{ fila: null, empresa, fechaAlta: '', rut: (subInfo && subInfo.rut) || '',
-    correoContacto: (subInfo && subInfo.correoContacto) || '', telefonoContacto: (subInfo && subInfo.telefonoContacto) || '' }];
+    correoContacto: (subInfo && subInfo.correoContacto) || '', telefonoContacto: (subInfo && subInfo.telefonoContacto) || '',
+    tipo: (subInfo && subInfo.tipo) || '' }];
 }
 async function cargarDatosProxySubcontratista() {
   try {
@@ -2679,7 +2680,7 @@ async function cargarTodo(silencioso) {
 
     if (miEmpresaSubcontratista) {
       const [subs, docs, trab] = await fetchSheetsBatch([
-        `'${CONFIG.SHEET_SUBCONTRATISTAS}'!A2:E20000`,
+        `'${CONFIG.SHEET_SUBCONTRATISTAS}'!A2:F20000`,
         `'${CONFIG.SHEET_SUBCONTRATISTAS_DOCS}'!A2:K20000`,
         `'${CONFIG.SHEET_TRABAJADORES}'!A2:AG20000`,
       ]);
@@ -2706,7 +2707,7 @@ async function cargarTodo(silencioso) {
       `'${CONFIG.SHEET_INVESTIGACIONES}'!A2:AT20000`,
       `'${CONFIG.SHEET_HCR}'!A2:V20000`,
       `'${CONFIG.SHEET_DIAT}'!A2:BA20000`,
-      `'${CONFIG.SHEET_SUBCONTRATISTAS}'!A2:E20000`,
+      `'${CONFIG.SHEET_SUBCONTRATISTAS}'!A2:F20000`,
       `'${CONFIG.SHEET_SUBCONTRATISTAS_DOCS}'!A2:K20000`,
       `'${CONFIG.SHEET_PROGRAMA_PERSONALIZADO}'!A2:L40000`,
       `'${CONFIG.SHEET_MIPER_ARCHIVO}'!A2:F5000`,
@@ -2831,7 +2832,7 @@ function rowToUsuario(r, i) {
 }
 function rowToSubcontratista(r, i) {
   return { fila: i+2, empresa: r[0]||'', fechaAlta: r[1]||'', rut: r[2]||'',
-    correoContacto: r[3]||'', telefonoContacto: r[4]||'' };
+    correoContacto: r[3]||'', telefonoContacto: r[4]||'', tipo: (r[5]||'').toString().trim().toLowerCase() };
 }
 function rowToSubDoc(r, i) {
   return { fila: i+2, empresa: r[0]||'', categoria: r[1]||'', item: r[2]||'', periodo: r[3]||'',
@@ -6580,7 +6581,9 @@ async function guardarSubcontratista(ev) {
     // textarea (o, más raro, alcanzó a enviar el form dos veces), acá no
     // debería quedar duplicado en USUARIOS.
     const correos = [...new Set(f.correos.value.split('\n').map(s => s.trim().toLowerCase()).filter(Boolean))];
-    await appendSheet(`'${CONFIG.SHEET_SUBCONTRATISTAS}'!A:C`, [[empresa, new Date().toLocaleString('es-CL'), f.rutEmpresa.value.trim()]]);
+    await appendSheet(`'${CONFIG.SHEET_SUBCONTRATISTAS}'!A:F`, [[
+      empresa, new Date().toLocaleString('es-CL'), f.rutEmpresa.value.trim(), '', '', f.tipo.value
+    ]]);
     if (correos.length) {
       await appendSheetDeterministico(CONFIG.SHEET_USUARIOS, 'D', correos.map(c => [c, 'subcontratista', '', empresa]));
       correos.forEach(c => notificarNuevoContacto(c, empresa));
@@ -6606,6 +6609,24 @@ async function editarRutSubcontratista(empresa) {
   try {
     await actualizarRangoSheet(`'${CONFIG.SHEET_SUBCONTRATISTAS}'!C${sub.fila}`, [[rut]]);
     toast('RUT actualizado ✓', 'ok');
+    await cargarTodo(true);
+    abrirDetalleSubcontratista(empresa);
+  } catch (e) { toast(e.message, 'error'); }
+}
+// Tipo de empresa (columna F de SUBCONTRATISTAS, ver rowToSubcontratista) —
+// solo admin/superadmin la pueden fijar, igual que el RUT. Hoy el único
+// valor especial es "grua_torre": agrega la sección libre "Documentación
+// grúa torre" al detalle de Prevención de esa empresa (ver
+// renderSubcontratistaDetalleHTML) — vacío es el valor normal, sin esa
+// sección. Se puede fijar tanto al crear la empresa (ver guardarSubcontratista)
+// como cambiar después desde acá.
+async function editarTipoSubcontratista(empresa, tipo) {
+  if (bloquearSiViewer()) return;
+  const sub = allSubcontratistas.find(s => normalizarEmpresa(s.empresa) === normalizarEmpresa(empresa));
+  if (!sub) return;
+  try {
+    await actualizarRangoSheet(`'${CONFIG.SHEET_SUBCONTRATISTAS}'!F${sub.fila}`, [[tipo]]);
+    toast('Tipo de empresa actualizado ✓', 'ok');
     await cargarTodo(true);
     abrirDetalleSubcontratista(empresa);
   } catch (e) { toast(e.message, 'error'); }
@@ -7310,6 +7331,7 @@ function renderSubcontratistaDetalleHTML(empresa, esRestringido) {
 
   const correos = allUsuarios.filter(u => normalizarEmpresa(u.empresa) === normalizarEmpresa(empresa) && u.rol === 'subcontratista');
   const herramientas = docsSubcontratista(empresa, 'herramientas').slice().reverse();
+  const gruaTorreDocs = docsSubcontratista(empresa, 'grua_torre').slice().reverse();
   const procedimientosCriticos = docsProcedimientosCriticos(empresa);
   const subidosEmpresa = contarSubidosSubcontratista(empresa, 'empresa', SUBCONT_CARPETA_EMPRESA, null);
   const subidosMensual = contarSubidosSubcontratista(empresa, 'mensual', SUBCONT_CONTROL_MENSUAL, mesControlSubcontratista);
@@ -7321,6 +7343,13 @@ function renderSubcontratistaDetalleHTML(empresa, esRestringido) {
     <div class="subcont-rut-row">
       <span>RUT empresa: <b>${sub && sub.rut ? esc(sub.rut) : 'Sin registrar'}</b></span>
       <button type="button" class="action-btn" onclick="editarRutSubcontratista('${esc(empresa)}')">${sub && sub.rut ? 'Editar' : 'Agregar RUT'}</button>
+    </div>
+    <div class="subcont-rut-row">
+      <span>Tipo de empresa: <b>${sub && sub.tipo === 'grua_torre' ? 'Grúa torre' : 'Normal'}</b></span>
+      <select onchange="editarTipoSubcontratista('${esc(empresa)}', this.value)" style="font-size:12px;padding:5px 8px;border-radius:8px;border:1px solid var(--line);font-family:inherit;">
+        <option value=""${sub && sub.tipo === 'grua_torre' ? '' : ' selected'}>Normal</option>
+        <option value="grua_torre"${sub && sub.tipo === 'grua_torre' ? ' selected' : ''}>Grúa torre</option>
+      </select>
     </div>`}
     <div class="subcont-recordatorio">
       ${ic('alerta',16)}
@@ -7415,6 +7444,13 @@ function renderSubcontratistaDetalleHTML(empresa, esRestringido) {
       ${herramientas.length ? herramientas.map(d => filaArchivoSubcontratista(d, empresa)).join('') : '<div class="empty-sub" style="padding:8px 0;">Sin archivos subidos</div>'}
       ${!esViewer() ? `<label class="upload-label" style="margin-top:10px;">+ Subir archivo (puedes elegir varios)<input type="file" multiple style="display:none" onchange="onSubirDocSubcontratista(this,'${esc(empresa)}','herramientas','','')"></label>` : ''}
     </div>
+
+    ${sub && sub.tipo === 'grua_torre' ? `
+    <div class="subcont-section">
+      <div class="subcont-section-head">${chipSeccionSubcontratista('obra')}<div class="subcont-section-title">Documentación grúa torre</div></div>
+      ${gruaTorreDocs.length ? gruaTorreDocs.map(d => filaArchivoSubcontratista(d, empresa)).join('') : '<div class="empty-sub" style="padding:8px 0;">Sin archivos subidos</div>'}
+      ${!esViewer() ? `<label class="upload-label" style="margin-top:10px;">+ Subir archivo (puedes elegir varios)<input type="file" multiple style="display:none" onchange="onSubirDocSubcontratista(this,'${esc(empresa)}','grua_torre','','')"></label>` : ''}
+    </div>` : ''}
 
     ${!esRestringido ? `
     <div class="subcont-section">

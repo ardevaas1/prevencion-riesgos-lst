@@ -100,7 +100,7 @@ function inicializarPlanilla() {
   // cada una tiene 1+ correos autorizados en USUARIOS (Rol="subcontratista",
   // Empresa=este mismo nombre), que solo pueden entrar a su propio submódulo.
   crearHoja(ss, 'SUBCONTRATISTAS', [
-    'Empresa', 'Fecha Alta', 'RUT'
+    'Empresa', 'Fecha Alta', 'RUT', 'Correo Contacto', 'Telefono Contacto', 'Tipo'
   ]);
 
   // Registro de documentos subidos por cada subcontratista. Categoria:

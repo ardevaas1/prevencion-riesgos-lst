@@ -399,10 +399,16 @@ function buscarSubInfo(empresa) {
   const datos = hojaSubcontratistas().getDataRange().getValues();
   for (let i = 1; i < datos.length; i++) {
     if (normalizarEmpresa(datos[i][0]) === normalizarEmpresa(empresa)) {
-      return { rut: datos[i][2] || '', correoContacto: datos[i][3] || '', telefonoContacto: datos[i][4] || '' };
+      return {
+        rut: datos[i][2] || '', correoContacto: datos[i][3] || '', telefonoContacto: datos[i][4] || '',
+        // Tipo de empresa (columna F — ver editarTipoSubcontratista en
+        // app.js). Hoy el único valor especial es "grua_torre": agrega la
+        // sección libre "Documentación grúa torre" al detalle de Prevención.
+        tipo: (datos[i][5] || '').toString().trim().toLowerCase(),
+      };
     }
   }
-  return { rut: '', correoContacto: '', telefonoContacto: '' };
+  return { rut: '', correoContacto: '', telefonoContacto: '', tipo: '' };
 }
 
 function cargarInicial(correo) {

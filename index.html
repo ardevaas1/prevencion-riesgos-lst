@@ -1013,6 +1013,12 @@
     <form id="form-subcontratista" onsubmit="guardarSubcontratista(event)">
       <div class="form-group"><label>Nombre de la empresa</label><input name="empresa" required></div>
       <div class="form-group"><label>RUT de la empresa</label><input name="rutEmpresa" required placeholder="76.123.456-7" oninput="formatearRutInput(this)"></div>
+      <div class="form-group"><label>Tipo de empresa</label>
+        <select name="tipo">
+          <option value="">Normal</option>
+          <option value="grua_torre">Grúa torre (agrega la sección "Documentación grúa torre")</option>
+        </select>
+      </div>
       <div class="form-group"><label>Correos autorizados (uno por línea)</label><textarea name="correos" required placeholder="correo1@empresa.com&#10;correo2@empresa.com"></textarea></div>
       <button class="btn-add" type="submit">Guardar</button>
     </form>
