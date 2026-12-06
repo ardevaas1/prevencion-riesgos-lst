@@ -594,10 +594,20 @@ function puedeRevisarDocSubcontratista(doc) {
 }
 
 // Si el correo logueado aparece en USUARIOS con Rol="subcontratista", queda
-// aquí el nombre de SU empresa (no null) — eso activa el modo restringido:
-// la app muestra únicamente la pantalla fija de esa empresa (mostrarModoSubcontratista),
-// sin sidebar, sin Inicio y sin acceso a ningún otro módulo (ver arrancarApp).
+// aquí el nombre de la empresa que está viendo AHORA (no null) — eso activa
+// el modo restringido: la app muestra únicamente la pantalla fija de esa
+// empresa (mostrarModoSubcontratista), sin sidebar, sin Inicio y sin acceso
+// a ningún otro módulo (ver arrancarApp). Si misEmpresasSubcontratista
+// tiene más de una empresa, esto queda en null hasta que el usuario elige
+// una desde el listado — con una sola, se fija de entrada, sin listado de
+// por medio (comportamiento de siempre).
 let miEmpresaSubcontratista = null;
+// Todas las empresas en las que este correo está autorizado como
+// "subcontratista" (ver cargarTodo) — normalmente una sola, pero desde que
+// onAgregarCorreoSubcontratista deja de bloquear el mismo correo en más de
+// una empresa, puede traer varias. Cada entrada es {fila, empresa, area}
+// (acceso directo) o {empresa, area} (proxy, sin número de fila real).
+let misEmpresasSubcontratista = [];
 // Área de ESTE contacto en concreto dentro de su propia empresa (columna F
 // de USUARIOS) — vacío ve Prevención Y Documentación laboral (como
 // siempre), "prevencion"/"administracion" lo deja fijo a esa única pestaña
@@ -765,7 +775,7 @@ function forzarCierreSesion(mensaje, noAutorizada) {
   localStorage.removeItem(EMAIL_KEY);
   localStorage.removeItem(OBRA_ACTIVA_KEY);
   localStorage.removeItem(PROXY_SUBCONTRATISTA_KEY);
-  userEmail = null; userRole = null; miEmpresaSubcontratista = null; miAreaSubcontratista = ''; subcontratistaUsaProxy = false; empresaRrhhActual = null;
+  userEmail = null; userRole = null; miEmpresaSubcontratista = null; misEmpresasSubcontratista = []; miAreaSubcontratista = ''; subcontratistaUsaProxy = false; empresaRrhhActual = null;
   obraActiva = null;
   document.getElementById('main').classList.add('hidden');
   document.getElementById('desktop-sidebar').classList.add('dt-oculto');
@@ -1977,17 +1987,22 @@ async function llamarWebAppSubcontratista(accion, datos, _esReintento) {
 // ("Acción desconocida"), cae sola al camino anterior — pero con las dos
 // llamadas de datos en PARALELO (no dependen una de la otra) en vez de
 // seguidas, así igual mejora mientras no se redespliegue el script.
-// Reconstruye la única fila de SUBCONTRATISTAS que le compete a una cuenta
-// proxy (no tiene acceso directo al Sheet para traerlas todas) — ver
-// subInfo en cargarInicial/APPS_SCRIPT_WEBAPP_SUBCONTRATISTAS.js. "fila"
-// queda null a propósito: nada en el camino proxy escribe por número de
-// fila (ver actualizarContactoLaboral, que resuelve la fila del lado del
-// servidor por nombre de empresa), a diferencia del camino directo (ver
-// rowToSubcontratista) donde sí hace falta para editarRutSubcontratista.
-function allSubcontratistasDesdeProxy(empresa, subInfo) {
-  return [{ fila: null, empresa, fechaAlta: '', rut: (subInfo && subInfo.rut) || '',
-    correoContacto: (subInfo && subInfo.correoContacto) || '', telefonoContacto: (subInfo && subInfo.telefonoContacto) || '',
-    tipo: (subInfo && subInfo.tipo) || '' }];
+// Reconstruye las filas de SUBCONTRATISTAS que le competen a una cuenta
+// proxy (no tiene acceso directo al Sheet para traerlas todas) — una por
+// cada empresa de misEmpresasSubcontratista (normalmente una sola, pero un
+// mismo correo puede estar autorizado en más de una — ver
+// onAgregarCorreoSubcontratista). "fila" queda null a propósito: nada en el
+// camino proxy escribe por número de fila (ver actualizarContactoLaboral,
+// que resuelve la fila del lado del servidor por nombre de empresa), a
+// diferencia del camino directo (ver rowToSubcontratista) donde sí hace
+// falta para editarRutSubcontratista.
+function allSubcontratistasDesdeProxy(empresas, subInfoPorEmpresa) {
+  return (empresas || []).map(u => {
+    const info = (subInfoPorEmpresa && subInfoPorEmpresa[u.empresa]) || null;
+    return { fila: null, empresa: u.empresa, fechaAlta: '', rut: (info && info.rut) || '',
+      correoContacto: (info && info.correoContacto) || '', telefonoContacto: (info && info.telefonoContacto) || '',
+      tipo: (info && info.tipo) || '' };
+  });
 }
 async function cargarDatosProxySubcontratista() {
   try {
@@ -2001,13 +2016,23 @@ async function cargarDatosProxySubcontratista() {
       return { modo: 'rrhh', soloLectura: !!r.soloLectura, subcontratistasFilas: r.subcontratistas || [], documentosFilas: r.documentos || [], trabajadoresFilas: r.trabajadores || [] };
     }
     if (!r.subcontratista) return { subcontratista: false };
-    return { subcontratista: true, modo: 'subcontratista', empresa: r.empresa, area: r.area || '', documentosFilas: r.documentos || [], trabajadoresFilas: r.trabajadores || [], subInfo: r.subInfo || null };
+    // "empresas" (plural, ver cargarInicial) es la forma nueva — soporta un
+    // mismo correo autorizado en más de una empresa (ver
+    // onAgregarCorreoSubcontratista). Si la Web App redesplegada todavía
+    // devuelve la forma vieja (singular "empresa"/"area"/"subInfo", de
+    // antes de esa función), se envuelve acá mismo para que el resto del
+    // código (cargarTodo) solo tenga que conocer la forma plural.
+    const empresas = r.empresas || [{ empresa: r.empresa, area: r.area || '' }];
+    const subInfoPorEmpresa = r.subInfoPorEmpresa || (r.subInfo ? { [r.empresa]: r.subInfo } : {});
+    return { subcontratista: true, modo: 'subcontratista', empresas, documentosFilas: r.documentos || [], trabajadoresFilas: r.trabajadores || [], subInfoPorEmpresa };
   } catch (e) {
     if (!/Acci[oó]n desconocida/i.test(e.message || '')) throw e;
   }
   // Camino viejo de respaldo (Web App sin redesplegar todavía): solo
-  // soporta cuentas subcontratista, no rrhh — una cuenta rrhh que llegue
-  // hasta acá simplemente no encuentra acceso hasta que se redespliegue.
+  // soporta cuentas subcontratista en UNA empresa, no rrhh ni varias
+  // empresas por correo — una cuenta rrhh, o un correo en más de una
+  // empresa, que lleguen hasta acá simplemente no encuentran acceso
+  // completo hasta que se redespliegue.
   const chequeo = await llamarWebAppSubcontratista('verificarAcceso', {});
   if (!chequeo.subcontratista) return { subcontratista: false };
   const [docs, trab] = await Promise.all([
@@ -2017,7 +2042,7 @@ async function cargarDatosProxySubcontratista() {
   // Versión vieja de la Web App (sin redesplegar todavía), sin "subInfo": el
   // contacto laboral simplemente queda "Sin registrar" hasta que se
   // redespliegue — no bloquea el resto.
-  return { subcontratista: true, modo: 'subcontratista', empresa: chequeo.empresa, area: chequeo.area || '', documentosFilas: docs.filas, trabajadoresFilas: trab.filas, subInfo: null };
+  return { subcontratista: true, modo: 'subcontratista', empresas: [{ empresa: chequeo.empresa, area: chequeo.area || '' }], documentosFilas: docs.filas, trabajadoresFilas: trab.filas, subInfoPorEmpresa: {} };
 }
 
 // Registra "actividad" de una cuenta subcontratista — a pedido del cliente,
@@ -2036,7 +2061,7 @@ function registrarActividadSubcontratista() {
   if (ahora - ultimaActividadSubcontratistaRegistrada < 5 * 60 * 1000) return;
   ultimaActividadSubcontratistaRegistrada = ahora;
   if (subcontratistaUsaProxy) {
-    llamarWebAppSubcontratista('registrarConexion', {}).catch(() => {});
+    llamarWebAppSubcontratista('registrarConexion', { empresa: miEmpresaSubcontratista }).catch(() => {});
   } else if (miFilaEnUsuarios) {
     actualizarRangoSheet(`'${CONFIG.SHEET_USUARIOS}'!E${miFilaEnUsuarios}`, [[new Date().toLocaleString('es-CL')]]).catch(() => {});
   }
@@ -2585,15 +2610,20 @@ async function cargarTodo(silencioso) {
         forzarCierreSesion('Tu cuenta (' + userEmail + ') ya no está autorizada para usar esta aplicación.', true);
         return;
       }
-      miEmpresaSubcontratista = r.empresa;
-      miAreaSubcontratista = r.area || '';
+      // misEmpresasSubcontratista: un mismo correo puede estar autorizado
+      // como "subcontratista" en más de una empresa (ver
+      // onAgregarCorreoSubcontratista) — con una sola, miEmpresaSubcontratista
+      // queda fijo de una vez igual que siempre; con varias, queda en null
+      // hasta que elija una desde el listado (ver mostrarModoSubcontratista).
+      misEmpresasSubcontratista = r.empresas;
+      miEmpresaSubcontratista = r.empresas.length === 1 ? r.empresas[0].empresa : null;
       userRole = 'subcontratista';
       allSubDocs = r.documentosFilas.map((fila,i) => rowToSubDoc(fila,i));
-      // Trabajadores de su propia empresa (para el checklist de Exámenes
-      // ocupacionales por trabajador) — el proxy ya filtra server-side, así
-      // que esta cuenta nunca recibe datos de otras empresas.
+      // Trabajadores de SUS empresas (todas las de misEmpresasSubcontratista)
+      // — el proxy ya filtra server-side, así que esta cuenta nunca recibe
+      // datos de otras empresas ajenas.
       allTrabajadores = r.trabajadoresFilas.map((fila,i) => rowToTrabajador(fila,i));
-      allSubcontratistas = allSubcontratistasDesdeProxy(r.empresa, r.subInfo);
+      allSubcontratistas = allSubcontratistasDesdeProxy(r.empresas, r.subInfoPorEmpresa);
       accesoDeterminado = true;
       if (!silencioso) splash(100, '¡Listo!'); else toast('Datos actualizados ✓', 'ok');
       return;
@@ -2631,12 +2661,12 @@ async function cargarTodo(silencioso) {
         if (!silencioso) splash(100, '¡Listo!'); else toast('Datos actualizados ✓', 'ok');
         return;
       }
-      miEmpresaSubcontratista = r.empresa;
-      miAreaSubcontratista = r.area || '';
+      misEmpresasSubcontratista = r.empresas;
+      miEmpresaSubcontratista = r.empresas.length === 1 ? r.empresas[0].empresa : null;
       userRole = 'subcontratista';
       allSubDocs = r.documentosFilas.map((fila,i) => rowToSubDoc(fila,i));
       allTrabajadores = r.trabajadoresFilas.map((fila,i) => rowToTrabajador(fila,i));
-      allSubcontratistas = allSubcontratistasDesdeProxy(r.empresa, r.subInfo);
+      allSubcontratistas = allSubcontratistasDesdeProxy(r.empresas, r.subInfoPorEmpresa);
       accesoDeterminado = true;
       if (!silencioso) splash(100, '¡Listo!'); else toast('Datos actualizados ✓', 'ok');
       return;
@@ -2664,8 +2694,18 @@ async function cargarTodo(silencioso) {
       forzarCierreSesion('Tu cuenta (' + userEmail + ') no está autorizada para usar esta aplicación.', true);
       return;
     }
-    miEmpresaSubcontratista = (cuenta.rol === 'subcontratista') ? cuenta.empresa : null;
-    miAreaSubcontratista = (cuenta.rol === 'subcontratista') ? (cuenta.area || '') : '';
+    // misEmpresasSubcontratista: TODAS las filas de USUARIOS con este
+    // correo y Rol="subcontratista" — normalmente una sola, pero un mismo
+    // correo puede estar autorizado en más de una empresa (ver
+    // onAgregarCorreoSubcontratista, que ya no bloquea esto). Con una sola,
+    // miEmpresaSubcontratista queda fijo de una vez, igual que siempre; con
+    // varias, queda en null hasta que elija una desde el listado (ver
+    // mostrarModoSubcontratista).
+    misEmpresasSubcontratista = (cuenta.rol === 'subcontratista')
+      ? allUsuarios.filter(u => u.correo === cuenta.correo && u.rol === 'subcontratista')
+      : [];
+    miEmpresaSubcontratista = misEmpresasSubcontratista.length === 1 ? misEmpresasSubcontratista[0].empresa : null;
+    miAreaSubcontratista = '';
     miFilaEnUsuarios = cuenta.fila;
     userRole = cuenta.rol;
     // "Última conexión" (ver registrarActividadSubcontratista más abajo) se
@@ -2678,7 +2718,7 @@ async function cargarTodo(silencioso) {
 
     if (!silencioso) splash(40, 'Cargando información...');
 
-    if (miEmpresaSubcontratista) {
+    if (cuenta.rol === 'subcontratista') {
       const [subs, docs, trab] = await fetchSheetsBatch([
         `'${CONFIG.SHEET_SUBCONTRATISTAS}'!A2:F20000`,
         `'${CONFIG.SHEET_SUBCONTRATISTAS_DOCS}'!A2:K20000`,
@@ -2686,10 +2726,12 @@ async function cargarTodo(silencioso) {
       ]);
       allSubcontratistas = subs.map((r,i) => rowToSubcontratista(r,i));
       allSubDocs = docs.map((r,i) => rowToSubDoc(r,i));
-      // Solo los de su propia empresa — el resto de la nómina no se le
-      // muestra a una cuenta subcontratista restringida (ver comentario más
-      // arriba), aunque técnicamente tenga acceso de Editor al Sheet.
-      allTrabajadores = trab.map((r,i) => rowToTrabajador(r,i)).filter(t => normalizarEmpresa(t.empresa) === normalizarEmpresa(miEmpresaSubcontratista));
+      // Solo los de SUS empresas (todas las de misEmpresasSubcontratista) —
+      // el resto de la nómina no se le muestra a una cuenta subcontratista
+      // restringida (ver comentario más arriba), aunque técnicamente tenga
+      // acceso de Editor al Sheet.
+      const misEmpresasNombres = misEmpresasSubcontratista.map(u => normalizarEmpresa(u.empresa));
+      allTrabajadores = trab.map((r,i) => rowToTrabajador(r,i)).filter(t => misEmpresasNombres.includes(normalizarEmpresa(t.empresa)));
       accesoDeterminado = true;
       if (!silencioso) splash(100, '¡Listo!');
       else toast('Datos actualizados ✓', 'ok');
@@ -6721,24 +6763,52 @@ function abrirDetalleSubcontratista(empresa) {
   openPanel('panel-detalle-subcontratista');
 }
 // Pantalla fija de la cuenta subcontratista — sin panel, sin "Volver"
-// (no hay a dónde volver: esta ES toda su app).
+// (no hay a dónde volver: esta ES toda su app), salvo que
+// misEmpresasSubcontratista tenga más de una empresa: ahí "empresa" puede
+// venir null (muestra el listado para elegir, ver
+// renderListaEmpresasSubcontratistaHTML) y el detalle de cada una agrega su
+// propio botón "‹ Volver a mis empresas" (ver renderSubcontratistaDetalleHTML).
 function mostrarModoSubcontratista(empresa) {
-  // Un contacto con Área fija (ver miAreaSubcontratista) siempre entra a su
-  // única pestaña permitida, sin importar en cuál haya quedado la última
-  // vez (pestanaSubcontratista es compartida con el resto del módulo) —
-  // tabsSubcontratista ni siquiera le muestra el selector, así que no tiene
-  // forma de cambiarla desde acá.
-  if (miAreaSubcontratista === 'prevencion') pestanaSubcontratista = 'prevencion';
-  else if (miAreaSubcontratista === 'administracion') pestanaSubcontratista = 'laboral';
+  miEmpresaSubcontratista = empresa || null;
+  if (empresa) {
+    // Área/fila de ESTE contacto en ESTA empresa en concreto — un mismo
+    // correo puede tener un Área distinta en cada una (ver
+    // misEmpresasSubcontratista/editarAreaCorreoSubcontratista).
+    const miEntrada = misEmpresasSubcontratista.find(u => normalizarEmpresa(u.empresa) === normalizarEmpresa(empresa));
+    miAreaSubcontratista = (miEntrada && miEntrada.area) || '';
+    if (miEntrada && miEntrada.fila) miFilaEnUsuarios = miEntrada.fila;
+    // Un contacto con Área fija (ver miAreaSubcontratista) siempre entra a
+    // su única pestaña permitida, sin importar en cuál haya quedado la
+    // última vez (pestanaSubcontratista es compartida con el resto del
+    // módulo) — tabsSubcontratista ni siquiera le muestra el selector, así
+    // que no tiene forma de cambiarla desde acá.
+    if (miAreaSubcontratista === 'prevencion') pestanaSubcontratista = 'prevencion';
+    else if (miAreaSubcontratista === 'administracion') pestanaSubcontratista = 'laboral';
+  }
   const raiz = document.getElementById('subcontratista-root');
   const body = document.getElementById('subcontratista-root-body');
   const estado = capturarEstadoAbiertoSubcontratista(raiz, body);
   raiz.classList.remove('hidden');
-  document.getElementById('subcontratista-root-empresa').textContent = empresa;
+  document.getElementById('subcontratista-root-empresa').textContent = empresa || 'Mis empresas';
   document.getElementById('subcontratista-root-email').textContent = userEmail || '';
   document.getElementById('subcontratista-root-email-2').textContent = userEmail || '';
-  body.innerHTML = renderSubcontratistaDetalleHTML(empresa, true);
+  body.innerHTML = empresa ? renderSubcontratistaDetalleHTML(empresa, true) : renderListaEmpresasSubcontratistaHTML();
   restaurarEstadoAbiertoSubcontratista(raiz, body, estado);
+}
+// Listado para elegir entre las empresas de misEmpresasSubcontratista — solo
+// se muestra cuando hay más de una (ver arrancarApp/mostrarModoSubcontratista);
+// con una sola, nunca se llega hasta acá.
+function renderListaEmpresasSubcontratistaHTML() {
+  if (!misEmpresasSubcontratista.length) return '<div class="empty-sub">Sin empresas asociadas a esta cuenta</div>';
+  return `
+    <div class="sec-label" style="margin-top:0;">Elige una empresa</div>
+    ${misEmpresasSubcontratista.map(u => `
+    <div class="card card--default" onclick="mostrarModoSubcontratista('${esc(u.empresa)}')">
+      <div class="card-icon modulo-icon--cont">${ic('subcontratistas',18)}</div>
+      <div class="card-body"><div class="card-title">${esc(u.empresa)}</div></div>
+      <div class="card-chevron"><svg viewBox="0 0 24 24" fill="none"><path d="M9 6l6 6-6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+    </div>`).join('')}
+  `;
 }
 // ============================================================
 // MODO RRHH — pantalla fija y restringida (sin #main/sidebar, igual que
@@ -7327,7 +7397,12 @@ function renderDocumentacionLaboralHTML(empresa, esRestringido) {
 
 function renderSubcontratistaDetalleHTML(empresa, esRestringido) {
   const tabs = tabsSubcontratista(empresa, esRestringido);
-  if (pestanaSubcontratista === 'laboral') return tabs + renderDocumentacionLaboralHTML(empresa, esRestringido);
+  // Solo cuando la cuenta subcontratista logueada tiene más de una empresa
+  // (ver misEmpresasSubcontratista) — con una sola, nunca hay a dónde
+  // volver, igual que antes de que existiera esta función.
+  const volverMisEmpresas = (esRestringido && misEmpresasSubcontratista.length > 1)
+    ? `<button type="button" class="action-btn" style="margin-bottom:14px;" onclick="mostrarModoSubcontratista(null)">‹ Volver a mis empresas</button>` : '';
+  if (pestanaSubcontratista === 'laboral') return volverMisEmpresas + tabs + renderDocumentacionLaboralHTML(empresa, esRestringido);
 
   const correos = allUsuarios.filter(u => normalizarEmpresa(u.empresa) === normalizarEmpresa(empresa) && u.rol === 'subcontratista');
   const herramientas = docsSubcontratista(empresa, 'herramientas').slice().reverse();
@@ -7338,7 +7413,7 @@ function renderSubcontratistaDetalleHTML(empresa, esRestringido) {
   const trabajadoresEmpresa = allTrabajadores.filter(t => normalizarEmpresa(t.empresa) === normalizarEmpresa(empresa) && t.estado === 'Activo');
 
   const sub = allSubcontratistas.find(s => normalizarEmpresa(s.empresa) === normalizarEmpresa(empresa));
-  return tabs + `
+  return volverMisEmpresas + tabs + `
     ${esRestringido ? '' : `
     <div class="subcont-rut-row">
       <span>RUT empresa: <b>${sub && sub.rut ? esc(sub.rut) : 'Sin registrar'}</b></span>
@@ -7896,7 +7971,18 @@ async function onAgregarCorreoSubcontratista(ev, empresa) {
   if (bloquearSiViewer()) return;
   ev.preventDefault();
   const correo = ev.target.correo.value.trim().toLowerCase();
-  if (allUsuarios.some(u => u.correo === correo)) { toast('Ese correo ya está registrado', 'error'); return; }
+  // Un mismo correo SÍ puede estar autorizado como "subcontratista" en más
+  // de una empresa (ver misEmpresasSubcontratista) — a pedido del cliente,
+  // porque a veces una misma persona de contacto trabaja para dos. Lo que
+  // sigue bloqueado: agregarlo otra vez a ESTA MISMA empresa (ya está), o
+  // un correo que ya es una cuenta interna (admin/viewer/rrhh/superadmin) —
+  // ese rol no se mezcla con "subcontratista".
+  if (allUsuarios.some(u => u.correo === correo && normalizarEmpresa(u.empresa) === normalizarEmpresa(empresa) && u.rol === 'subcontratista')) {
+    toast('Ese correo ya está autorizado para esta empresa', 'error'); return;
+  }
+  if (allUsuarios.some(u => u.correo === correo && u.rol !== 'subcontratista')) {
+    toast('Ese correo ya está registrado como cuenta interna (admin/viewer/RRHH)', 'error'); return;
+  }
   try {
     await appendSheetDeterministico(CONFIG.SHEET_USUARIOS, 'D', [[correo, 'subcontratista', '', empresa]]);
     notificarNuevoContacto(correo, empresa);
@@ -7912,7 +7998,11 @@ async function onAgregarCorreoSubcontratista(ev, empresa) {
 // Admin-only, como el resto de la gestión de "Correos autorizados".
 async function editarAreaCorreoSubcontratista(correo, empresa, area) {
   if (bloquearSiViewer()) return;
-  const u = allUsuarios.find(x => x.correo === correo);
+  // Hay que filtrar también por empresa, no solo por correo: desde que un
+  // mismo correo puede estar autorizado en más de una (ver
+  // misEmpresasSubcontratista), tomar solo el primer allUsuarios.find por
+  // correo podría editar el Área de la fila de OTRA empresa por error.
+  const u = allUsuarios.find(x => x.correo === correo && normalizarEmpresa(x.empresa) === normalizarEmpresa(empresa) && x.rol === 'subcontratista');
   if (!u) return;
   try {
     await actualizarRangoSheet(`'${CONFIG.SHEET_USUARIOS}'!F${u.fila}`, [[area]]);
@@ -10936,7 +11026,10 @@ async function arrancarApp() {
     const root = document.getElementById('rrhh-root');
     root.classList.add('app-enter');
     setTimeout(() => root.classList.remove('app-enter'), 500);
-  } else if (miEmpresaSubcontratista) {
+  } else if (userRole === 'subcontratista') {
+    // miEmpresaSubcontratista puede venir null acá (correo autorizado en
+    // más de una empresa, ver misEmpresasSubcontratista): mostrarModoSubcontratista
+    // con null muestra el listado para elegir, en vez del detalle de una.
     mostrarModoSubcontratista(miEmpresaSubcontratista);
     const root = document.getElementById('subcontratista-root');
     root.classList.add('app-enter');

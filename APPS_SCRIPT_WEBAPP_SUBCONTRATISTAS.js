@@ -126,7 +126,7 @@ function doPost(e) {
 
     if (accion === 'verificarAcceso') return respuesta(verificarAcceso(correo));
     if (accion === 'cargarInicial') return respuesta(cargarInicial(correo));
-    if (accion === 'registrarConexion') return respuesta(registrarConexionPorCorreo(correo));
+    if (accion === 'registrarConexion') return respuesta(registrarConexionPorCorreo(correo, body.empresa));
     if (accion === 'listarDocumentos') return respuesta(listarDocumentos(correo, body.empresa));
     if (accion === 'listarTrabajadores') return respuesta(listarTrabajadores(correo, body.empresa));
     if (accion === 'subirDocumento') return respuesta(subirDocumento(correo, body));
@@ -201,6 +201,37 @@ function buscarUsuarioSubcontratista(correo) {
     }
   }
   return null;
+}
+// Mismo criterio que buscarUsuarioSubcontratista, pero devuelve TODAS las
+// filas que calzan (un mismo correo puede estar autorizado como
+// "subcontratista" en más de una empresa — ver onAgregarCorreoSubcontratista
+// en app.js, que ya no lo bloquea), no solo la primera. La usan
+// cargarInicial (para armar el listado de empresas de esta cuenta) y
+// buscarUsuarioSubcontratistaEnEmpresa (para resolver una empresa en
+// concreto, sin que importe en qué orden aparezcan las filas en el Sheet).
+function buscarEmpresasSubcontratista(correo) {
+  const datos = hojaUsuarios().getDataRange().getValues();
+  const resultado = [];
+  for (let i = 1; i < datos.length; i++) {
+    const fila = datos[i];
+    const filaCorreo = (fila[0] || '').toString().trim().toLowerCase();
+    const filaRol = (fila[1] || '').toString().trim().toLowerCase();
+    if (filaCorreo === correo && filaRol === 'subcontratista') {
+      resultado.push({ empresa: (fila[3] || '').toString(), area: (fila[5] || '').toString().trim().toLowerCase(), numeroFila: i + 1 });
+    }
+  }
+  return resultado;
+}
+// Resuelve la fila de ESTA empresa en concreto para un correo que puede
+// tener varias (ver buscarEmpresasSubcontratista) — a diferencia de
+// buscarUsuarioSubcontratista (que siempre devuelve la PRIMERA que
+// encuentra, sin importar cuál pidió el cliente), esta es la que hay que
+// usar en cualquier acción que ya sabe para qué empresa es (verificarPertenece,
+// registrarConexionPorCorreo con empresa): si no se usara esta, una cuenta
+// autorizada en dos empresas nunca podría operar sobre la SEGUNDA, porque
+// siempre se resolvería a la primera.
+function buscarUsuarioSubcontratistaEnEmpresa(correo, empresa) {
+  return buscarEmpresasSubcontratista(correo).find(u => normalizarEmpresa(u.empresa) === normalizarEmpresa(empresa)) || null;
 }
 // Mismo criterio que buscarUsuarioSubcontratista, para el rol "rrhh" — a
 // diferencia de ese rol, "rrhh" no pertenece a una sola Empresa (ver
@@ -336,8 +367,13 @@ function verificarAcceso(correo) {
 // reusa cargarInicial/verificarAcceso) para no traer de vuelta todos los
 // documentos/trabajadores en cada clic, sería mucho más lento y pesado de
 // lo que hace falta para solo dejar la marca de tiempo.
-function registrarConexionPorCorreo(correo) {
-  const u = buscarUsuarioSubcontratista(correo);
+// "empresa" es opcional, por compatibilidad con un cliente viejo que todavía
+// no la manda (de cuando un correo solo podía estar en una empresa): sin
+// ella, registra en la PRIMERA que encuentre — no es exacto para una cuenta
+// con más de una empresa, pero es solo una marca de "actividad reciente",
+// no algo que bloquee nada si queda en la empresa equivocada.
+function registrarConexionPorCorreo(correo, empresa) {
+  const u = empresa ? buscarUsuarioSubcontratistaEnEmpresa(correo, empresa) : buscarUsuarioSubcontratista(correo);
   if (!u) return { ok: false };
   registrarConexion(u.numeroFila);
   return { ok: true };
@@ -345,10 +381,13 @@ function registrarConexionPorCorreo(correo) {
 
 // Confirma que el correo realmente pertenece a la empresa que está
 // pidiendo — evita que alguien lea o suba documentos de una empresa que no
-// es la suya.
+// es la suya. Revisa TODAS las empresas de ese correo (ver
+// buscarUsuarioSubcontratistaEnEmpresa), no solo la primera, para que una
+// cuenta autorizada en dos empresas pueda operar sobre cualquiera de ellas.
 function verificarPertenece(correo, empresa) {
-  const u = buscarUsuarioSubcontratista(correo);
-  if (!u || normalizarEmpresa(u.empresa) !== normalizarEmpresa(empresa)) throw new Error('Esta cuenta no tiene acceso a esa empresa');
+  const u = buscarUsuarioSubcontratistaEnEmpresa(correo, empresa);
+  if (!u) throw new Error('Esta cuenta no tiene acceso a esa empresa');
+  return u;
 }
 
 function listarDocumentos(correo, empresa) {
@@ -412,16 +451,22 @@ function buscarSubInfo(empresa) {
 }
 
 function cargarInicial(correo) {
-  const u = buscarUsuarioSubcontratista(correo);
-  if (u) {
-    registrarConexion(u.numeroFila);
-    const empresa = u.empresa;
+  // Un mismo correo puede estar autorizado como "subcontratista" en más de
+  // una empresa (ver buscarEmpresasSubcontratista/onAgregarCorreoSubcontratista
+  // en app.js, que ya no lo bloquea) — se registra la conexión y se traen
+  // documentos/trabajadores de TODAS, no solo de la primera. "empresas" va
+  // en plural a propósito: el cliente (ver cargarDatosProxySubcontratista en
+  // app.js) elige una para mostrar, o deja elegir si hay más de una.
+  const empresasU = buscarEmpresasSubcontratista(correo);
+  if (empresasU.length) {
+    empresasU.forEach(function (u) { registrarConexion(u.numeroFila); });
+    const nombresEmpresas = empresasU.map(function (u) { return normalizarEmpresa(u.empresa); });
 
     const datosDocs = hojaSubDocs().getDataRange().getValues();
     const filasDocs = [];
     for (let i = 1; i < datosDocs.length; i++) {
       const fila = datosDocs[i];
-      if (normalizarEmpresa(fila[0]) === normalizarEmpresa(empresa) || fila[0] === '__GLOBAL__') {
+      if (nombresEmpresas.indexOf(normalizarEmpresa(fila[0])) !== -1 || fila[0] === '__GLOBAL__') {
         fila[3] = normalizarPeriodo(fila[3]); // Periodo — ver normalizarPeriodo
         filasDocs.push(fila);
       }
@@ -431,10 +476,20 @@ function cargarInicial(correo) {
     const filasTrab = [];
     for (let i = 1; i < datosTrab.length; i++) {
       const fila = datosTrab[i];
-      if (normalizarEmpresa(fila[4]) === normalizarEmpresa(empresa)) filasTrab.push(fila);
+      if (nombresEmpresas.indexOf(normalizarEmpresa(fila[4])) !== -1) filasTrab.push(fila);
     }
 
-    return { subcontratista: true, modo: 'subcontratista', empresa: empresa, area: u.area, documentos: filasDocs, trabajadores: filasTrab, subInfo: buscarSubInfo(empresa) };
+    // RUT/correo/teléfono/tipo de CADA empresa (ver buscarSubInfo), no solo
+    // de una — el cliente necesita el de la que esté mostrando en cada
+    // momento, y puede cambiar de una a otra sin volver a pedir datos.
+    const subInfoPorEmpresa = {};
+    empresasU.forEach(function (u) { subInfoPorEmpresa[u.empresa] = buscarSubInfo(u.empresa); });
+
+    return {
+      subcontratista: true, modo: 'subcontratista',
+      empresas: empresasU.map(function (u) { return { empresa: u.empresa, area: u.area }; }),
+      documentos: filasDocs, trabajadores: filasTrab, subInfoPorEmpresa: subInfoPorEmpresa,
+    };
   }
 
   // Cuenta "rrhh" (ver buscarUsuarioRrhh) — a diferencia de subcontratista,
