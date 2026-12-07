@@ -784,6 +784,7 @@ body.is-offline #app { padding-top: 30px; }
   color: #1565c0; text-decoration: none; word-break: break-word;
 }
 .subcont-doc-nombre svg { flex-shrink: 0; }
+.subcont-doc-nombre--bloqueado { color: var(--ink-soft); cursor: default; }
 .subcont-doc-meta { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
 .subcont-doc-fecha { font-size: 11px; color: #999; }
 .subcont-doc-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }

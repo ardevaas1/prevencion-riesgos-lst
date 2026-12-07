@@ -23,12 +23,11 @@
 //    config.js → DRIVE_ROOT_FOLDER. Opcional: completa también APP_URL con
 //    la URL pública de la app, para que el correo de bienvenida a un
 //    contacto nuevo (ver notificarContacto) incluya el link directo.
-// 4. Activa el servicio avanzado de Drive (lo usa compartirArchivoSinNotificar
-//    para compartir archivos sin mandar el correo nativo de Drive "te
-//    compartieron un archivo", y también convertirExcelATabla para poder leer
-//    el Excel de "Listado de trabajadores"): en el panel izquierdo, ícono "+"
-//    al lado de "Servicios" → busca "Drive API" → Agregar. Si no haces este
-//    paso, subirDocumento falla con "Drive no está definido".
+// 4. Activa el servicio avanzado de Drive (lo usa convertirExcelATabla para
+//    poder leer el Excel de "Listado de trabajadores"): en el panel
+//    izquierdo, ícono "+" al lado de "Servicios" → busca "Drive API" →
+//    Agregar. Si no haces este paso, importarListadoTrabajadores falla con
+//    "Drive no está definido".
 // 5. Arriba a la derecha, botón "Implementar" → "Nueva implementación".
 //    - Tipo: "Aplicación web".
 //    - Ejecutar como: "Yo" (tu cuenta).
@@ -398,6 +397,7 @@ function listarDocumentos(correo, empresa) {
     const fila = datos[i];
     if (normalizarEmpresa(fila[0]) === normalizarEmpresa(empresa) || fila[0] === '__GLOBAL__') {
       fila[3] = normalizarPeriodo(fila[3]); // Periodo — ver normalizarPeriodo
+      if (fila[1] !== 'global') fila[5] = ''; // Link — ver el mismo recorte en cargarInicial
       filas.push(fila);
     }
   }
@@ -468,6 +468,18 @@ function cargarInicial(correo) {
       const fila = datosDocs[i];
       if (nombresEmpresas.indexOf(normalizarEmpresa(fila[0])) !== -1 || fila[0] === '__GLOBAL__') {
         fila[3] = normalizarPeriodo(fila[3]); // Periodo — ver normalizarPeriodo
+        // Columna F (Link a Drive) se borra a propósito, EXCEPTO en la
+        // categoría "global" (Reglamento de Subcontratista: lo sube el
+        // admin para que la cuenta subcontratista lo lea, nunca al revés —
+        // ver filaGlobalSubcontratista en app.js). En cualquier otra
+        // categoría es la propia cuenta subcontratista quien sube el
+        // archivo, y no debe poder verlo/descargarlo de vuelta (a pedido
+        // del cliente) — ver filaArchivoSubcontratista en app.js, que ya no
+        // pinta ese link para userRole==='subcontratista'. Sacarlo también
+        // acá evita que igual viaje en la respuesta JSON (visible, por
+        // ejemplo, desde las herramientas de desarrollador del navegador)
+        // aunque la app no lo muestre.
+        if (fila[1] !== 'global') fila[5] = '';
         filasDocs.push(fila);
       }
     }
@@ -619,23 +631,6 @@ function notificarRechazoDocumento(empresa, item, motivo) {
   return { enviado: true };
 }
 
-// Comparte un archivo con varios correos (solo lectura) SIN el correo nativo
-// de Drive "te compartieron un archivo" — DriveApp.addViewer() no tiene forma
-// de apagar ese aviso, por eso se usa el servicio avanzado Drive API
-// (Drive.Permissions.create con sendNotificationEmail:false). Requiere
-// activar ese servicio en el proyecto: ⚙️ Servicios (ícono "+" al lado de
-// "Servicios" en el panel izquierdo) → busca "Drive API" → Agregar.
-function compartirArchivoSinNotificar(fileId, correos) {
-  correos.forEach(function (correoDestino) {
-    try {
-      Drive.Permissions.create(
-        { role: 'reader', type: 'user', emailAddress: correoDestino },
-        fileId,
-        { sendNotificationEmail: false }
-      );
-    } catch (e) { /* best-effort */ }
-  });
-}
 
 function obtenerOCrearCarpetaDrive(nombre, padre) {
   const iter = padre.getFoldersByName(nombre);
@@ -674,16 +669,14 @@ function subirDocumento(correo, body) {
   const archivo = carpetaDestino.createFile(blob);
   const link = 'https://drive.google.com/file/d/' + archivo.getId() + '/view';
 
-  // Comparte el archivo puntual (solo lectura) con las cuentas de esta
-  // empresa — sin esto, una cuenta subcontratista sin acceso directo al
-  // Drive (que es justo el caso de quien pasa por este proxy) no podría
-  // abrir su propio "Ver" del documento que acaba de subir. Usa el
-  // servicio avanzado de Drive (no DriveApp.addViewer) para poder apagar
-  // el correo nativo de "te compartieron un archivo" que manda Google
-  // automáticamente — ese correo no dice nada sobre aprobado/rechazado,
-  // solo generaba confusión con el correo de verdad (ver
-  // notificarRechazoDocumento más abajo).
-  compartirArchivoSinNotificar(archivo.getId(), correosSubcontratistaDeEmpresa(empresa));
+  // A propósito NO se comparte este archivo con las cuentas subcontratista
+  // de la empresa (antes sí, con compartirArchivoSinNotificar, para que
+  // pudieran abrir su propio "Ver" recién subido) — a pedido del cliente,
+  // una vez que el subcontratista entrega un documento queda fuera de su
+  // alcance: no puede volver a verlo ni descargarlo, ni desde la app (ver
+  // filaArchivoSubcontratista en app.js) ni directo en Drive. El archivo
+  // queda con el mismo dueño/acceso de siempre (quien tiene implementado
+  // este Web App), que es quien sí necesita revisarlo.
 
   // La columna "Archivo" guarda el nombre con el que la persona subió el
   // documento desde su computador (body.nombreOriginal), no el nombre
@@ -787,8 +780,8 @@ function buscarFilaEncabezadosTexto(valores, maxFilas) {
 // Convierte el Excel a una Hoja de Google TEMPORAL (Drive lo hace solo con
 // pedir ese mimeType al crear el archivo) para poder leer sus filas con
 // SpreadsheetApp — se borra apenas se terminó de leer, nunca queda en el
-// Drive real. Requiere el servicio avanzado "Drive API" (el mismo que ya
-// pide compartirArchivoSinNotificar más arriba).
+// Drive real. Requiere el servicio avanzado "Drive API" (ver paso 4 de las
+// instrucciones de despliegue, arriba del todo).
 function convertirExcelATabla(blob) {
   const archivoTemp = Drive.Files.create({ name: 'temp_import_' + Date.now(), mimeType: MimeType.GOOGLE_SHEETS }, blob);
   try {

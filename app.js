@@ -7073,10 +7073,24 @@ async function notificarAprobacionDocumento(empresa, descripcion) {
 // (d.archivo); bloqueProtocolosMinsalTrabajador pasa d.item en su lugar
 // porque ahí el nombre que importa es el que escribió el subcontratista
 // (ej. "Radiación UV"), no el nombre del PDF.
-function filaArchivoSubcontratista(d, empresa, label) {
+// `subidoPorAdmin` lo pasa en true SOLO filaGlobalSubcontratista (el
+// "Reglamento de Subcontratista": ahí el botón de subir ni siquiera se le
+// muestra a la cuenta subcontratista — ver filaGlobalSubcontratista, lo sube
+// el admin para que ella lo lea) — en todos los demás ítems (Carpeta de
+// empresa, Control mensual, Documentación laboral, checklist por
+// trabajador, Procedimientos críticos, Protocolos Minsal, herramientas,
+// grúa torre...) es la propia cuenta subcontratista quien sube, así que no
+// debe poder verlo/descargarlo de vuelta (a pedido del cliente: una vez
+// entregado, el archivo queda fuera de su alcance). Admin/viewer/RRHH
+// siempre mantienen el link, revisen lo que revisen.
+function filaArchivoSubcontratista(d, empresa, label, subidoPorAdmin) {
+  const nombre = `${ic('documento',13)} ${esc(label != null ? label : (d.archivo || 'Ver'))}`;
+  const nombreHtml = (userRole === 'subcontratista' && !subidoPorAdmin)
+    ? `<span class="subcont-doc-nombre subcont-doc-nombre--bloqueado">${nombre}</span>`
+    : `<a class="subcont-doc-nombre" href="${esc(d.link)}" target="_blank">${nombre}</a>`;
   return `
     <div class="subcont-doc-card">
-      <a class="subcont-doc-nombre" href="${esc(d.link)}" target="_blank">${ic('documento',13)} ${esc(label != null ? label : (d.archivo || 'Ver'))}</a>
+      ${nombreHtml}
       <div class="subcont-doc-meta">
         <span class="subcont-doc-fecha">${esc((d.fecha||'').split(',')[0] || d.fecha)}</span>
         ${badgeEstadoDocSubcontratista(d)}
@@ -7276,7 +7290,7 @@ function filaGlobalSubcontratista(item, esRestringido, empresaEnPantalla) {
       </div>
       <div class="subcont-doctrab-body">
         <div class="subcont-doctrab-inner">
-          ${docs.map(d => filaArchivoSubcontratista(d, empresaEnPantalla)).join('')}
+          ${docs.map(d => filaArchivoSubcontratista(d, empresaEnPantalla, null, true)).join('')}
           ${!esRestringido && !esViewer() ? `<label class="upload-label" style="margin-top:8px;">+ Subir archivo (puedes elegir varios)<input type="file" multiple style="display:none" onchange="onSubirDocGlobalSubcontratista(this,'${esc(item)}')"></label>` : ''}
         </div>
       </div>
@@ -7472,7 +7486,9 @@ function renderSubcontratistaDetalleHTML(empresa, esRestringido) {
             <div class="subcont-proc-estado">${badgeEstadoDocSubcontratista(d)}</div>
           </div>
           <div class="subcont-proc-actions">
-            <a class="badge blue" href="${esc(d.link)}" target="_blank">${ic('documento',12)} ${esc(d.archivo || 'Ver')}</a>
+            ${userRole === 'subcontratista'
+              ? `<span class="badge gray">${ic('documento',12)} ${esc(d.archivo || 'Ver')}</span>`
+              : `<a class="badge blue" href="${esc(d.link)}" target="_blank">${ic('documento',12)} ${esc(d.archivo || 'Ver')}</a>`}
             ${accionesRevisionDocSubcontratista(d)}
             ${botonEliminarDocSubcontratista(d, empresa)}
           </div>
