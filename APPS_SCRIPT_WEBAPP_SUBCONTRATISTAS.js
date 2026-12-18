@@ -385,7 +385,16 @@ function registrarConexionPorCorreo(correo, empresa) {
 // cuenta autorizada en dos empresas pueda operar sobre cualquiera de ellas.
 function verificarPertenece(correo, empresa) {
   const u = buscarUsuarioSubcontratistaEnEmpresa(correo, empresa);
-  if (!u) throw new Error('Esta cuenta no tiene acceso a esa empresa');
+  if (!u) {
+    // El mensaje incluye qué pidió el cliente y en qué empresas está
+    // realmente esa cuenta según USUARIOS en este momento — sin este
+    // detalle, un desencuentro de nombre de empresa (tilde, mayúscula,
+    // espacio, o el correo registrado en OTRA empresa) es casi imposible
+    // de diagnosticar a distancia solo con el mensaje genérico de antes.
+    const empresasDeEsteCorreo = buscarEmpresasSubcontratista(correo).map(function (u2) { return u2.empresa; });
+    throw new Error('Esta cuenta no tiene acceso a esa empresa (pidió "' + empresa + '"; esta cuenta está autorizada en: ' +
+      (empresasDeEsteCorreo.length ? empresasDeEsteCorreo.map(function (e) { return '"' + e + '"'; }).join(', ') : 'ninguna') + ')');
+  }
   return u;
 }
 
