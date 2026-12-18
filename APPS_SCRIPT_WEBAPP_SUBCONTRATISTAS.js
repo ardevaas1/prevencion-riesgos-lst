@@ -712,7 +712,10 @@ function actualizarContactoLaboral(correo, body) {
   const datos = hojaSubcontratistas().getDataRange().getValues();
   for (let i = 1; i < datos.length; i++) {
     if (normalizarEmpresa(datos[i][0]) === normalizarEmpresa(empresa)) {
-      hojaSubcontratistas().getRange(i + 1, 4, 1, 2).setValues([[body.correo || '', body.telefono || '']]);
+      // body.correoContacto (NUNCA body.correo, que es el de la cuenta que
+      // llama — ver el comentario en editarContactoLaboralSubcontratista en
+      // app.js, que es quien manda esta clave).
+      hojaSubcontratistas().getRange(i + 1, 4, 1, 2).setValues([[body.correoContacto || '', body.telefono || '']]);
       return { ok: true };
     }
   }
@@ -750,7 +753,10 @@ function agregarTrabajador(correo, body) {
     body.fechaIngreso || '', 'Activo', fotoLink, new Date().toLocaleString('es-CL'),
     body.obra || '', '', '', '', '', '', '',
     '', '', '', '', '', '', '', '', '', '',
-    body.correo || '', '', '',
+    // body.correoTrabajador (NUNCA body.correo, que es el de la cuenta que
+    // llama — ver el comentario en guardarTrabajadorSubcontratista en
+    // app.js, que es quien manda esta clave).
+    body.correoTrabajador || '', '', '',
     body.sinCorreo ? 'Sí' : '', '', ''
   ]);
   return { ok: true };

@@ -6690,7 +6690,12 @@ async function editarContactoLaboralSubcontratista(empresa) {
       // Sin acceso directo al Sheet: la propia cuenta subcontratista pide a
       // la Web App que resuelva la fila por nombre de empresa (ver
       // actualizarContactoLaboral en APPS_SCRIPT_WEBAPP_SUBCONTRATISTAS.js).
-      await llamarWebAppSubcontratista('actualizarContactoLaboral', { empresa, correo: correo.trim(), telefono: telefono.trim() });
+      // OJO: la clave va como "correoContacto", NUNCA "correo" — en
+      // llamarWebAppSubcontratista el body se arma con `correo: userEmail,
+      // ...datos`, así que una clave "correo" DENTRO de datos pisaría al
+      // correo de la cuenta logueada (bug real: pasó con el correo de
+      // contacto de esta misma acción antes de este fix).
+      await llamarWebAppSubcontratista('actualizarContactoLaboral', { empresa, correoContacto: correo.trim(), telefono: telefono.trim() });
     } else {
       await actualizarRangoSheet(`'${CONFIG.SHEET_SUBCONTRATISTAS}'!D${sub.fila}:E${sub.fila}`, [[correo.trim(), telefono.trim()]]);
     }
@@ -7892,9 +7897,18 @@ async function guardarTrabajadorSubcontratista(ev) {
         fotoMimeType = fotoFile.type || 'application/octet-stream';
         fotoNombreArchivo = 'foto_' + Date.now() + '.' + (fotoFile.name.split('.').pop() || 'jpg');
       }
+      // OJO: la clave va como "correoTrabajador", NUNCA "correo" — ver el
+      // mismo comentario en editarContactoLaboralSubcontratista. Este era
+      // justo el bug real: con la clave "correo" acá, el correo PERSONAL
+      // del trabajador recién creado pisaba al correo de la cuenta
+      // subcontratista logueada en el body que recibe el servidor, así que
+      // verificarPertenece terminaba buscando ESE correo (nunca registrado
+      // como subcontratista) en vez del de la cuenta real — por eso tiraba
+      // "Esta cuenta no tiene acceso a esa empresa" aunque la cuenta sí
+      // tuviera acceso.
       await llamarWebAppSubcontratista('agregarTrabajador', {
         empresa, nombre: f.nombre.value, rut: f.rut.value, cargo: f.cargo.value,
-        obra: f.obra.value, fechaIngreso: f.fechaIngreso.value, correo: f.correo.value,
+        obra: f.obra.value, fechaIngreso: f.fechaIngreso.value, correoTrabajador: f.correo.value,
         sinCorreo: f.sinCorreo.checked,
         fotoNombreArchivo, fotoMimeType, fotoBase64,
       });
