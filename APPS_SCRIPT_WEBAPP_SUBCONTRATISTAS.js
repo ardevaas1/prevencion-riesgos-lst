@@ -659,26 +659,47 @@ function notificarRechazoDocumento(empresa, item, motivo) {
   return { enviado: true };
 }
 
+// Todas las cuentas con Rol="admin" en USUARIOS (ver notificarResumenRechazos
+// más abajo) — a propósito NO incluye "superadmin" ni "viewer"/"rrhh": el
+// cliente pidió que este resumen les llegue específicamente a los admin
+// (hoy Pedro y Marcela), y se lee de la planilla en vez de dejar sus
+// correos fijos en el código para que, si mañana se agrega o saca un admin,
+// no haga falta tocar este script.
+function correosAdminLST() {
+  const datos = hojaUsuarios().getDataRange().getValues();
+  const correos = [];
+  for (let i = 1; i < datos.length; i++) {
+    const fila = datos[i];
+    if ((fila[1] || '').toString().trim().toLowerCase() === 'admin') {
+      const correo = (fila[0] || '').toString().trim().toLowerCase();
+      if (correo) correos.push(correo);
+    }
+  }
+  return correos;
+}
 // Correo CONSOLIDADO con todos los documentos rechazados en un día puntual
 // (ver renderResumenRechazadosSubcontratista/enviarResumenRechazosSubcontratista
-// en app.js) — a pedido del cliente, se SUMA al aviso individual de arriba
-// (notificarRechazoDocumento), que sigue mandándose igual apenas se rechaza
-// cada documento; este es un resumen aparte, que el admin dispara a mano
-// cuando quiere mandar un solo correo con la lista completa de ese día.
+// en app.js) — a diferencia de notificarRechazoDocumento (que avisa a la
+// EMPRESA subcontratista), este va para adentro: a las cuentas admin de la
+// app (ver correosAdminLST), como aviso/registro interno de lo que se fue
+// rechazando. Se SUMA al aviso individual de arriba, que sigue
+// mandándose igual a la empresa apenas se rechaza cada documento; este es
+// un resumen aparte, que el admin dispara a mano cuando quiere dejar
+// constancia por correo de todo lo rechazado ese día.
 function notificarResumenRechazos(empresa, items) {
   if (!empresa || !items || !items.length) throw new Error('Falta la empresa o los documentos rechazados');
-  const destinatarios = correosSubcontratistaDeEmpresa(empresa);
+  const destinatarios = correosAdminLST();
   if (!destinatarios.length) return { enviado: false };
 
   const lista = items.map(function (it) {
     return '- ' + (it.item || 'Documento') + (it.motivo ? ' — Motivo: ' + it.motivo : '');
   }).join('\n');
-  const asunto = 'Resumen de documentos rechazados — ' + empresa;
+  const asunto = 'Resumen de rechazados — ' + empresa;
   const cuerpo = 'Hola,\n\n' +
-    'Este es un resumen de los documentos de "' + empresa + '" que fueron rechazados por Constructora LST:\n\n' +
+    'Este es un resumen de los documentos de "' + empresa + '" que fueron rechazados:\n\n' +
     lista + '\n\n' +
-    (APP_URL ? 'Ingresa a la app para revisarlos y volver a subir los documentos corregidos: ' + APP_URL + '\n\n' : 'Por favor vuelve a subir los documentos corregidos en la app.\n\n') +
-    'Saludos,\nConstructora LST';
+    (APP_URL ? 'Puedes revisarlos en la app: ' + APP_URL + '\n\n' : '') +
+    'Saludos,\nApp Prevención de Riesgos';
   destinatarios.forEach(function (correoDestino) {
     try { MailApp.sendEmail(correoDestino, asunto, cuerpo); } catch (e) { /* best-effort */ }
   });

@@ -7115,9 +7115,12 @@ async function notificarAprobacionDocumento(empresa, descripcion) {
 // una pantalla aparte), agrupa los documentos Rechazados por el DÍA en que
 // se rechazaron (columna M, ver rechazarDocSubcontratista/
 // rechazarDocumentoRrhh), para que el admin pueda mandar un solo correo
-// consolidado con todo lo rechazado ese día — SUMADO al aviso individual que
-// ya se manda por cada rechazo (notificarRechazoDocumento), no en su
-// reemplazo. "quién rechazó" (columna L) solo se le muestra a
+// consolidado con todo lo rechazado ese día — a diferencia del aviso
+// individual que ya se manda a la EMPRESA por cada rechazo
+// (notificarRechazoDocumento, que sigue andando igual), este resumen es un
+// aviso interno: va a las cuentas admin de la app (ver correosAdminLST en
+// APPS_SCRIPT_WEBAPP_SUBCONTRATISTAS.js), no a la empresa subcontratista.
+// "quién rechazó" (columna L) solo se le muestra a
 // admin/superadmin, nunca a viewer/rrhh/subcontratista (ver
 // rowToSubDoc/cargarInicial en APPS_SCRIPT_WEBAPP_SUBCONTRATISTAS.js, que ya
 // ni siquiera la manda para esas cuentas).
