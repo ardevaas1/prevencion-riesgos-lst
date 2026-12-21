@@ -3392,7 +3392,7 @@ function renderCumpleanosTrabajadores() {
     mesAnterior = f.mes;
     const esHoy = f.distancia === 0;
     return header + `
-      <div class="card card--default" onclick="abrirFichaTrabajador('${esc(f.nombre).replace(/'/g,"\\'")}')">
+      <div class="card card--default" onclick="abrirFichaTrabajador('${escJsAttr(f.nombre)}')">
         <div class="card-icon modulo-icon--inv">${ic('cumpleanos',17)}</div>
         <div class="card-body">
           <div class="card-title">${esc(f.nombre)}</div>
@@ -3430,7 +3430,7 @@ function renderTrabajadores() {
     const header = letra !== letraAnterior ? `<div class="letra-header" data-letra="${letra}">${letra}</div>` : '';
     letraAnterior = letra;
     return header + `
-    <div class="card card--default" onclick="abrirFichaTrabajador('${esc(t.nombre).replace(/'/g,"\\'")}')">
+    <div class="card card--default" onclick="abrirFichaTrabajador('${escJsAttr(t.nombre)}')">
       <div class="card-icon modulo-icon--inv">${ic('trabajadores',18)}</div>
       <div class="card-body">
         <div class="card-title">${esc(t.nombre)}</div>
@@ -3510,7 +3510,7 @@ function abrirFichaTrabajador(nombre) {
     <div class="sec-label" style="margin-top:20px;">Trabajadores a cargo (${equipo.length})</div>
     ${equipo.length === 0 ? '<div class="card-sub card-sub--wrap" style="padding:6px 2px;">Todavía no le has asignado trabajadores. Usa el botón de abajo para armar su equipo.</div>' : equipo.map(w => {
       const incW = allIncidentes.filter(i => i.trabajador === w.nombre && i.estado !== 'Cerrado');
-      return `<div class="field-row" style="cursor:pointer;" onclick="closePanel('panel-ficha-trabajador'); abrirFichaTrabajador('${esc(w.nombre).replace(/'/g,"\\'")}')">
+      return `<div class="field-row" style="cursor:pointer;" onclick="closePanel('panel-ficha-trabajador'); abrirFichaTrabajador('${escJsAttr(w.nombre)}')">
         <span>${esc(w.nombre)}<br><span style="color:#888;font-size:12px;">${esc(w.cargo)}</span></span>
         ${incW.length > 0 ? `<span class="badge red">${incW.length} incidente${incW.length>1?'s':''} abierto${incW.length>1?'s':''}</span>` : '<span class="badge green">Sin incidentes abiertos</span>'}
       </div>`;
@@ -3615,7 +3615,7 @@ function abrirFichaTrabajador(nombre) {
       <div class="field-row"><span class="fl">Vigencia</span><span class="fv">${esc(recDs44 && recDs44.fechaVencimiento || '—')}</span></div>
       <div class="field-row"><span class="fl">Estado</span><span class="badge ${estadoDs44.badge}">${esc(estadoDs44.label)}</span></div>
       ${recDs44 && recDs44.certificado ? `<div class="field-row"><span class="fl">Documento</span><a href="${esc(recDs44.certificado)}" target="_blank" class="badge blue">${ic('documento',12)} Ver certificado</a></div>` : ''}
-      <button class="action-btn" onclick="abrirEditarDs44('${esc(t.nombre).replace(/'/g,"\\'")}','${esc(t.obra).replace(/'/g,"\\'")}')">${recDs44 && recDs44.fechaVencimiento ? 'Actualizar certificado' : 'Subir certificado'}</button>
+      <button class="action-btn" onclick="abrirEditarDs44('${escJsAttr(t.nombre)}','${escJsAttr(t.obra)}')">${recDs44 && recDs44.fechaVencimiento ? 'Actualizar certificado' : 'Subir certificado'}</button>
     </div>`;
     })() : ''}
 
@@ -6966,7 +6966,7 @@ function badgeEstadoDocSubcontratista(doc) {
 function motivoRechazoHtml(doc) {
   if (!doc || doc.estado !== 'Rechazado' || !doc.motivoRechazo) return '';
   return `<div class="subcont-motivo-rechazo">Motivo del rechazo: ${esc(doc.motivoRechazo)}
-    ${puedeRevisarDocSubcontratista(doc) ? ` <a href="javascript:void(0)" onclick="editarMotivoRechazoDocSubcontratista(${doc.fila},'${esc(doc.motivoRechazo).replace(/'/g, "\\'")}')" style="font-size:11px;">Editar</a>` : ''}</div>`;
+    ${puedeRevisarDocSubcontratista(doc) ? ` <a href="javascript:void(0)" onclick="editarMotivoRechazoDocSubcontratista(${doc.fila},'${escJsAttr(doc.motivoRechazo)}')" style="font-size:11px;">Editar</a>` : ''}</div>`;
 }
 // Corrige el motivo de un rechazo YA hecho (ej. un error de tipeo) sin
 // tener que rechazar el documento de nuevo — eso reenviaría el correo de
@@ -7006,7 +7006,7 @@ function notaAprobacionHtml(doc) {
     return `<div class="subcont-motivo-rechazo" style="color:var(--ink-soft);"><a href="javascript:void(0)" onclick="editarNotaAprobacionDocSubcontratista(${doc.fila},'')" style="font-size:11px;">+ Agregar nota</a></div>`;
   }
   return `<div class="subcont-motivo-rechazo" style="color:var(--ink-soft);">Nota: ${esc(doc.nota)}
-    <a href="javascript:void(0)" onclick="editarNotaAprobacionDocSubcontratista(${doc.fila},'${esc(doc.nota).replace(/'/g, "\\'")}')" style="font-size:11px;">Editar</a></div>`;
+    <a href="javascript:void(0)" onclick="editarNotaAprobacionDocSubcontratista(${doc.fila},'${escJsAttr(doc.nota)}')" style="font-size:11px;">Editar</a></div>`;
 }
 async function editarNotaAprobacionDocSubcontratista(fila, notaActual) {
   const doc = allSubDocs.find(d => d.fila === fila);
@@ -7524,7 +7524,7 @@ function renderDocumentacionLaboralHTML(empresa, esRestringido) {
       ${LABORAL_INGRESO_CONTABILIDAD.map(item => filaChecklistSubcontratista(empresa, 'laboral_empresa', item, null)).join('')}
       <div class="subcont-rut-row" style="margin-top:12px;margin-bottom:0;">
         <span>Correo y teléfono de contacto (empresa o área encargada): <b>${sub && (sub.correoContacto || sub.telefonoContacto) ? `${esc(sub.correoContacto || '—')}${sub.telefonoContacto ? ' · ' + esc(sub.telefonoContacto) : ''}` : 'Sin registrar'}</b></span>
-        ${!esViewer() ? `<button type="button" class="action-btn" style="width:auto;margin:0;" onclick="editarContactoLaboralSubcontratista('${esc(empresa)}')">${sub && (sub.correoContacto || sub.telefonoContacto) ? 'Editar' : 'Agregar'}</button>` : ''}
+        ${!esViewer() ? `<button type="button" class="action-btn" style="width:auto;margin:0;" onclick="editarContactoLaboralSubcontratista('${escJsAttr(empresa)}')">${sub && (sub.correoContacto || sub.telefonoContacto) ? 'Editar' : 'Agregar'}</button>` : ''}
       </div>
     </div>
 
@@ -7580,7 +7580,7 @@ function renderSubcontratistaDetalleHTML(empresa, esRestringido) {
     ${esRestringido ? '' : `
     <div class="subcont-rut-row">
       <span>RUT empresa: <b>${sub && sub.rut ? esc(sub.rut) : 'Sin registrar'}</b></span>
-      <button type="button" class="action-btn" onclick="editarRutSubcontratista('${esc(empresa)}')">${sub && sub.rut ? 'Editar' : 'Agregar RUT'}</button>
+      <button type="button" class="action-btn" onclick="editarRutSubcontratista('${escJsAttr(empresa)}')">${sub && sub.rut ? 'Editar' : 'Agregar RUT'}</button>
     </div>
     <div class="subcont-rut-row">
       <span>Tipo de empresa: <b>${sub && sub.tipo === 'grua_torre' ? 'Grúa torre' : 'Normal'}</b></span>
@@ -9061,7 +9061,7 @@ function renderProgramaPersonalizado() {
     <button class="action-btn" onclick="generarInformeProgramaPersonalizado('${esc(obraEfectiva)}','${mesProgramaSel}', document.getElementById('input-responsable-informe').value)">${ic('documento',14)} Generar informe PDF</button>
     <div class="sec-label" style="margin-top:14px;">Por supervisor</div>
     ${grupos.map(g => `
-    <div class="card card--default" onclick="abrirDetalleProgramaSupervisor('${esc(obraEfectiva)}','${mesProgramaSel}','${esc(g.supervisor).replace(/'/g,"\\'")}')">
+    <div class="card card--default" onclick="abrirDetalleProgramaSupervisor('${esc(obraEfectiva)}','${mesProgramaSel}','${escJsAttr(g.supervisor)}')">
       <div class="card-icon modulo-icon--mov">${ic('trabajadores',18)}</div>
       <div class="card-body">
         <div class="card-title">${esc(g.supervisor)}</div>
@@ -9095,7 +9095,7 @@ function contenidoDetalleProgramaSupervisor(obra, mes, supervisor) {
       <span class="badge blue">${ic('epp',11)} ${epp} EPP entregado(s) en ${esc(nombreMes(mes))}</span>
       <span class="badge gray">${ic('trabajadores',11)} ${nuevos} ingreso(s) nuevo(s)</span>
     </div>
-    <button class="action-btn" onclick="abrirFormActividadPrograma('${esc(obra)}','${esc(mes)}','${esc(supervisor).replace(/'/g,"\\'")}')">+ Agregar actividad</button>
+    <button class="action-btn" onclick="abrirFormActividadPrograma('${esc(obra)}','${esc(mes)}','${escJsAttr(supervisor)}')">+ Agregar actividad</button>
     <div class="sec-label" style="margin-top:14px;">Actividades</div>
     ${acts.length === 0 ? emptyState('Sin actividades', 'Agrega la primera actividad del programa') : acts.map(a => {
       const pct = cumplimientoActividad(a);
@@ -11128,6 +11128,32 @@ function emptyState(title, sub) {
   return `<div class="empty"><div class="empty-icon"><svg viewBox="0 0 24 24" fill="none" style="width:30px;height:30px"><rect x="6" y="4" width="12" height="17" rx="2" stroke="currentColor" stroke-width="1.6"/><path d="M9 4V3.5A1.5 1.5 0 0 1 10.5 2h3A1.5 1.5 0 0 1 15 3.5V4" stroke="currentColor" stroke-width="1.6"/><path d="M9 12h6M9 15.5h6M9 8.5h3" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg></div><div class="empty-title">${esc(title)}</div><div class="empty-sub">${esc(sub)}</div></div>`;
 }
 function esc(s) { return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+// Para texto libre (nombre, motivo de rechazo, nota...) que se pasa como
+// argumento STRING dentro de un onclick="...('texto')" — a diferencia de
+// esc(), que escapa el apóstrofo como entidad HTML (&#39;): eso rompía estos
+// botones, porque el navegador DECODIFICA esa entidad de vuelta a un
+// apóstrofo real antes de interpretar el onclick como JavaScript, dejando un
+// apóstrofo sin escapar adentro del string 'entre comillas simples' — corta
+// el string ahí mismo y el resto queda con sintaxis inválida (el botón
+// simplemente no hace nada, sin ningún error visible para quien lo usa). El
+// intento anterior de arreglar esto (esc(x).replace(/'/g,"\\'")) no servía:
+// corría el replace DESPUÉS de esc(), cuando el apóstrofo ya era "&#39;" y
+// no quedaba ningún apóstrofo literal que reemplazar.
+// Acá en cambio se escapa el apóstrofo (y la barra invertida, por si el
+// texto ya trae una) ANTES, dejando "\'" literal — eso si sobrevive intacto
+// la decodificación HTML (ni \ ni ' son caracteres especiales de HTML) y el
+// navegador lo interpreta bien como un apóstrofo escapado dentro del string
+// de JavaScript. Los demás caracteres (&<>") sí se escapan como entidad,
+// igual que esc(), para que no rompan el atributo HTML que los contiene.
+function escJsAttr(s) {
+  return String(s ?? '')
+    .replace(/\\/g, '\\\\')
+    .replace(/'/g, "\\'")
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
 // Los nombres suelen venir guardados en MAYÚSCULAS en el Sheet — text-transform:
 // capitalize (CSS) no sirve acá porque solo toca la primera letra de cada
 // palabra y deja el resto tal cual (sigue en mayúscula); hay que bajar todo
