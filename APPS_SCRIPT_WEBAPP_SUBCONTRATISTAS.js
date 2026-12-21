@@ -134,6 +134,7 @@ function doPost(e) {
     if (accion === 'notificarContacto') return respuesta(notificarContacto(body.correoDestino, body.empresa));
     if (accion === 'notificarRechazoDocumento') return respuesta(notificarRechazoDocumento(body.empresa, body.item, body.motivo));
     if (accion === 'notificarAprobacionDocumento') return respuesta(notificarAprobacionDocumento(body.empresa, body.item));
+    if (accion === 'notificarResumenRechazos') return respuesta(notificarResumenRechazos(body.empresa, body.items));
     if (accion === 'actualizarContactoLaboral') return respuesta(actualizarContactoLaboral(correo, body));
     if (accion === 'aprobarDocumentoRrhh') return respuesta(aprobarDocumentoRrhh(correo, body));
     if (accion === 'rechazarDocumentoRrhh') return respuesta(rechazarDocumentoRrhh(correo, body));
@@ -308,6 +309,11 @@ function rechazarDocumentoRrhh(correo, body) {
   if (!body.motivo) throw new Error('Falta el motivo');
   const info = obtenerDocLaboralOFallar(body.fila);
   hojaSubDocs().getRange(body.fila, 9, 1, 2).setValues([['Rechazado', body.motivo]]);
+  // Columnas L/M: quién rechazó y cuándo (ver renderResumenRechazadosSubcontratista
+  // en app.js, que solo le muestra "quién" a admin/superadmin — por eso acá
+  // igual se guarda el correo real aunque sea una cuenta rrhh, el filtro de
+  // quién lo VE es del lado del cliente, no de si se guarda o no).
+  hojaSubDocs().getRange(body.fila, 12, 1, 2).setValues([[correo, Utilities.formatDate(new Date(), Session.getScriptTimeZone(), "dd-MM-yyyy HH:mm")]]);
   try { notificarRechazoDocumento(info.empresa, info.item || 'Documento', body.motivo); } catch (e) { /* best-effort */ }
   return { ok: true };
 }
@@ -407,6 +413,7 @@ function listarDocumentos(correo, empresa) {
     if (normalizarEmpresa(fila[0]) === normalizarEmpresa(empresa) || fila[0] === '__GLOBAL__') {
       fila[3] = normalizarPeriodo(fila[3]); // Periodo — ver normalizarPeriodo
       if (fila[1] !== 'global') fila[5] = ''; // Link — ver el mismo recorte en cargarInicial
+      fila[11] = ''; // RechazadoPor — ver el mismo recorte en cargarInicial
       filas.push(fila);
     }
   }
@@ -489,6 +496,11 @@ function cargarInicial(correo) {
         // ejemplo, desde las herramientas de desarrollador del navegador)
         // aunque la app no lo muestre.
         if (fila[1] !== 'global') fila[5] = '';
+        // Columna L (RechazadoPor) también se borra — a pedido del cliente,
+        // la propia cuenta subcontratista tampoco debe ver quién rechazó su
+        // documento, solo admin/superadmin (ver
+        // renderResumenRechazadosSubcontratista en app.js).
+        fila[11] = '';
         filasDocs.push(fila);
       }
     }
@@ -538,6 +550,13 @@ function cargarInicial(correo) {
       if (esCategoriaLaboralGS(categoria)) {
         const copia = fila.slice();
         copia[3] = normalizarPeriodo(copia[3]);
+        // Columna L (RechazadoPor) se borra igual que el link de Drive más
+        // arriba: a pedido del cliente, "quién rechazó" solo lo ve
+        // admin/superadmin (ver renderResumenRechazadosSubcontratista en
+        // app.js), nunca una cuenta rrhh — aunque haya sido la misma rrhh
+        // quien rechazó. OJO: esto va ANTES del push de la fila real más
+        // abajo, para no correrle el índice a rowToSubDocProxyRrhh.
+        copia[11] = '';
         copia.push(i + 1); // número de fila real del Sheet (1-based)
         filasDocsLaboral.push(copia);
       }
@@ -633,6 +652,32 @@ function notificarRechazoDocumento(empresa, item, motivo) {
     'El documento "' + (item || 'sin nombre') + '" de "' + empresa + '" fue rechazado por Constructora LST.\n\n' +
     'Motivo del rechazo: ' + motivo + '\n\n' +
     (APP_URL ? 'Ingresa a la app para revisarlo y volver a subir el documento corregido: ' + APP_URL + '\n\n' : 'Por favor vuelve a subir el documento corregido en la app.\n\n') +
+    'Saludos,\nConstructora LST';
+  destinatarios.forEach(function (correoDestino) {
+    try { MailApp.sendEmail(correoDestino, asunto, cuerpo); } catch (e) { /* best-effort */ }
+  });
+  return { enviado: true };
+}
+
+// Correo CONSOLIDADO con todos los documentos rechazados en un día puntual
+// (ver renderResumenRechazadosSubcontratista/enviarResumenRechazosSubcontratista
+// en app.js) — a pedido del cliente, se SUMA al aviso individual de arriba
+// (notificarRechazoDocumento), que sigue mandándose igual apenas se rechaza
+// cada documento; este es un resumen aparte, que el admin dispara a mano
+// cuando quiere mandar un solo correo con la lista completa de ese día.
+function notificarResumenRechazos(empresa, items) {
+  if (!empresa || !items || !items.length) throw new Error('Falta la empresa o los documentos rechazados');
+  const destinatarios = correosSubcontratistaDeEmpresa(empresa);
+  if (!destinatarios.length) return { enviado: false };
+
+  const lista = items.map(function (it) {
+    return '- ' + (it.item || 'Documento') + (it.motivo ? ' — Motivo: ' + it.motivo : '');
+  }).join('\n');
+  const asunto = 'Resumen de documentos rechazados — ' + empresa;
+  const cuerpo = 'Hola,\n\n' +
+    'Este es un resumen de los documentos de "' + empresa + '" que fueron rechazados por Constructora LST:\n\n' +
+    lista + '\n\n' +
+    (APP_URL ? 'Ingresa a la app para revisarlos y volver a subir los documentos corregidos: ' + APP_URL + '\n\n' : 'Por favor vuelve a subir los documentos corregidos en la app.\n\n') +
     'Saludos,\nConstructora LST';
   destinatarios.forEach(function (correoDestino) {
     try { MailApp.sendEmail(correoDestino, asunto, cuerpo); } catch (e) { /* best-effort */ }

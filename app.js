@@ -2884,23 +2884,33 @@ function rowToSubcontratista(r, i) {
   return { fila: i+2, empresa: r[0]||'', fechaAlta: r[1]||'', rut: r[2]||'',
     correoContacto: r[3]||'', telefonoContacto: r[4]||'', tipo: (r[5]||'').toString().trim().toLowerCase() };
 }
+// Columnas L/M (RechazadoPor/FechaRechazo, índices 11/12) — ver
+// rechazarDocSubcontratista/renderResumenRechazadosSubcontratista: "quién
+// rechazó" solo se le muestra a admin/superadmin (a pedido del cliente), por
+// eso el servidor ya la manda vacía para las cuentas subcontratista/rrhh que
+// pasan por el proxy (ver cargarInicial/listarDocumentos en
+// APPS_SCRIPT_WEBAPP_SUBCONTRATISTAS.js) — acá solo se lee tal cual llegue.
 function rowToSubDoc(r, i) {
   return { fila: i+2, empresa: r[0]||'', categoria: r[1]||'', item: r[2]||'', periodo: r[3]||'',
     archivo: r[4]||'', link: r[5]||'', fecha: r[6]||'', subidoPor: r[7]||'',
-    estado: r[8]||'', motivoRechazo: r[9]||'', nota: r[10]||'' };
+    estado: r[8]||'', motivoRechazo: r[9]||'', nota: r[10]||'',
+    rechazadoPor: r[11]||'', fechaRechazo: r[12]||'' };
 }
 // Mismo mapeo que rowToSubDoc, pero para los documentos que trae una cuenta
 // rrhh por el proxy (ver cargarInicial → modo "rrhh" en
 // APPS_SCRIPT_WEBAPP_SUBCONTRATISTAS.js): como ahí se filtra por categoría
 // (solo Documentación laboral), la posición DENTRO de este array ya no
 // coincide con la fila real del Sheet, así que el servidor manda esa fila
-// real como último elemento de cada fila — acá sí hace falta que sea
-// exacta, porque aprobar/rechazar/eliminar (ver aprobarDocSubcontratista y
-// las demás) la usan para identificar qué fila escribir.
+// real como ÚLTIMO elemento de cada fila (después de L/M) — acá sí hace
+// falta que sea exacta, porque aprobar/rechazar/eliminar (ver
+// aprobarDocSubcontratista y las demás) la usan para identificar qué fila
+// escribir. Se lee con r.length-1 (no un índice fijo) justo porque es lo
+// último que el servidor agrega, sea cual sea el ancho real de la fila.
 function rowToSubDocProxyRrhh(r) {
-  return { fila: r[11], empresa: r[0]||'', categoria: r[1]||'', item: r[2]||'', periodo: r[3]||'',
+  return { fila: r[r.length-1], empresa: r[0]||'', categoria: r[1]||'', item: r[2]||'', periodo: r[3]||'',
     archivo: r[4]||'', link: r[5]||'', fecha: r[6]||'', subidoPor: r[7]||'',
-    estado: r[8]||'', motivoRechazo: r[9]||'', nota: r[10]||'' };
+    estado: r[8]||'', motivoRechazo: r[9]||'', nota: r[10]||'',
+    rechazadoPor: r[11]||'', fechaRechazo: r[12]||'' };
 }
 // Una fila = una actividad del "Programa Personalizado" de UN supervisor en
 // UN mes (ej. "Charla 5 minutos", frecuencia Diaria) — Dias Marcados guarda
@@ -7068,6 +7078,10 @@ async function rechazarDocSubcontratista(fila) {
       await llamarWebAppSubcontratista('rechazarDocumentoRrhh', { fila, motivo: motivoFinal });
     } else {
       await actualizarRangoSheet(`'${CONFIG.SHEET_SUBCONTRATISTAS_DOCS}'!I${fila}:J${fila}`, [['Rechazado', motivoFinal]]);
+      // Columnas L/M: quién rechazó y cuándo — ver
+      // renderResumenRechazadosSubcontratista, que solo le muestra "quién" a
+      // admin/superadmin.
+      await actualizarRangoSheet(`'${CONFIG.SHEET_SUBCONTRATISTAS_DOCS}'!L${fila}:M${fila}`, [[userEmail || '', new Date().toLocaleString('es-CL')]]);
       if (doc) await notificarRechazoDocumento(doc.empresa, descripcionDocSubcontratista(doc), motivoFinal);
     }
     toast('Documento rechazado', 'ok');
@@ -7096,6 +7110,70 @@ async function notificarAprobacionDocumento(empresa, descripcion) {
   if (!CONFIG.SUBCONTRATISTAS_WEBAPP_URL) return;
   try { await llamarWebAppSubcontratista('notificarAprobacionDocumento', { empresa, item: descripcion }); }
   catch (e) { console.warn('No se pudo notificar la aprobación a ' + empresa, e); }
+}
+// "Resumen de rechazados" — a pedido del cliente: dentro de cada empresa (no
+// una pantalla aparte), agrupa los documentos Rechazados por el DÍA en que
+// se rechazaron (columna M, ver rechazarDocSubcontratista/
+// rechazarDocumentoRrhh), para que el admin pueda mandar un solo correo
+// consolidado con todo lo rechazado ese día — SUMADO al aviso individual que
+// ya se manda por cada rechazo (notificarRechazoDocumento), no en su
+// reemplazo. "quién rechazó" (columna L) solo se le muestra a
+// admin/superadmin, nunca a viewer/rrhh/subcontratista (ver
+// rowToSubDoc/cargarInicial en APPS_SCRIPT_WEBAPP_SUBCONTRATISTAS.js, que ya
+// ni siquiera la manda para esas cuentas).
+// `soloLaboral` separa el resumen por dominio, igual que
+// puedeRevisarDocSubcontratista: en la pestaña de Prevención se agrupan los
+// rechazos que NO son de Documentación laboral, en esa pestaña los que SÍ.
+function fechaCortaRechazo(doc) { return (doc.fechaRechazo || '').split(',')[0] || ''; }
+// Convierte "dd-MM-yyyy" (formato de toLocaleString('es-CL')) a "yyyy-MM-dd"
+// para poder ordenar los días como texto de más reciente a más antiguo.
+function claveOrdenDiaRechazo(fechaCorta) {
+  const m = /^(\d{2})-(\d{2})-(\d{4})$/.exec(fechaCorta);
+  return m ? `${m[3]}-${m[2]}-${m[1]}` : '';
+}
+function renderResumenRechazadosSubcontratista(empresa, esRestringido, soloLaboral) {
+  if (esRestringido) return '';
+  const rechazados = allSubDocs.filter(d => normalizarEmpresa(d.empresa) === normalizarEmpresa(empresa)
+    && d.estado === 'Rechazado' && esCategoriaLaboral(d.categoria) === !!soloLaboral);
+  if (!rechazados.length) return '';
+  const grupos = {};
+  rechazados.forEach(d => {
+    const dia = fechaCortaRechazo(d) || 'Sin fecha registrada';
+    (grupos[dia] = grupos[dia] || []).push(d);
+  });
+  const dias = Object.keys(grupos).sort((a, b) => claveOrdenDiaRechazo(b).localeCompare(claveOrdenDiaRechazo(a)));
+  return `
+    <div class="subcont-section">
+      <div class="subcont-section-head">${chipSeccionSubcontratista('alerta')}<div class="subcont-section-title">Resumen de rechazados</div></div>
+      ${dias.map(dia => `
+        <div class="subcont-resumen-dia" style="margin-bottom:12px;padding:10px;border:1px solid var(--line);border-radius:10px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;">
+            <b style="font-size:13px;">${esc(dia)}</b>
+            ${!esViewer() ? `<button type="button" class="action-btn" style="width:auto;margin:0;" onclick="enviarResumenRechazosSubcontratista('${esc(empresa)}','${esc(dia)}',${!!soloLaboral})">Enviar resumen por correo</button>` : ''}
+          </div>
+          ${grupos[dia].map(d => `
+            <div style="font-size:12px;color:var(--ink-soft);padding:4px 0;border-top:1px dashed var(--line);">
+              ${esc(descripcionDocSubcontratista(d))}${d.motivoRechazo ? ' — ' + esc(d.motivoRechazo) : ''}
+              ${esAdminCompleto() && d.rechazadoPor ? `<br>Rechazado por: ${esc(d.rechazadoPor)}` : ''}
+            </div>
+          `).join('')}
+        </div>
+      `).join('')}
+    </div>
+  `;
+}
+async function enviarResumenRechazosSubcontratista(empresa, dia, soloLaboral) {
+  const items = allSubDocs.filter(d => normalizarEmpresa(d.empresa) === normalizarEmpresa(empresa)
+    && d.estado === 'Rechazado' && esCategoriaLaboral(d.categoria) === !!soloLaboral
+    && (fechaCortaRechazo(d) || 'Sin fecha registrada') === dia);
+  if (!items.length) { toast('No hay documentos rechazados ese día', 'error'); return; }
+  if (!confirm(`¿Mandar un correo con el resumen de ${items.length} documento(s) rechazado(s) el ${dia}?`)) return;
+  try {
+    await llamarWebAppSubcontratista('notificarResumenRechazos', {
+      empresa, items: items.map(d => ({ item: descripcionDocSubcontratista(d), motivo: d.motivoRechazo }))
+    });
+    toast('Resumen enviado ✓', 'ok');
+  } catch (e) { toast(e.message, 'error'); }
 }
 // Una fila = un archivo subido a cualquier ítem de Subcontratistas (Carpeta
 // de empresa, Control mensual, checklist por trabajador, Documentación
@@ -7444,6 +7522,8 @@ function renderDocumentacionLaboralHTML(empresa, esRestringido) {
       </div>
       ${LABORAL_MENSUAL.map(item => filaChecklistSubcontratista(empresa, 'laboral_mensual', item, mesControlSubcontratista)).join('')}
     </div>
+
+    ${renderResumenRechazadosSubcontratista(empresa, esRestringido, true)}
   `;
 }
 
@@ -7619,6 +7699,8 @@ function renderSubcontratistaDetalleHTML(empresa, esRestringido) {
         <button class="btn-add" type="submit" style="width:auto;padding:10px 16px;">+ Agregar</button>
       </form>` : ''}
     </div>` : ''}
+
+    ${renderResumenRechazadosSubcontratista(empresa, esRestringido, false)}
   `;
 }
 
