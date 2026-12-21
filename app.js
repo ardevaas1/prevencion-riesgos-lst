@@ -254,6 +254,14 @@ const SUBCONT_CONTROL_MENSUAL = [
   'AST', 'Cronograma', 'Certificados', 'Exámenes ocupacionales',
   'Informe Mensual', ITEM_LISTADO_TRABAJADORES,
 ];
+// Subconjunto de SUBCONT_CONTROL_MENSUAL para el Área "terreno" (ver
+// editarAreaCorreoSubcontratista/renderSubcontratistaTerrenoHTML) — a pedido
+// del cliente, para un contacto (ej. un capataz) que solo debe subir estos 3
+// ítems del mes, sin ver el resto de Control mensual ni ningún otro
+// contenido del módulo Subcontratistas (Carpeta de empresa, Documentación
+// laboral, trabajadores, correos). Mismos ítems/categoría "mensual" de
+// siempre — nada nuevo que guardar en el Sheet, solo una vista más acotada.
+const SUBCONT_TERRENO_ITEMS = ['Charlas diarias', 'AST', 'Inspecciones'];
 
 // ── Módulo "Documentación laboral" — aparte de Prevención (ver
 // renderDocumentacionLaboralHTML/cambiarPestanaSubcontratista), con su
@@ -6797,7 +6805,9 @@ function mostrarModoSubcontratista(empresa) {
   document.getElementById('subcontratista-root-empresa').textContent = empresa || 'Mis empresas';
   document.getElementById('subcontratista-root-email').textContent = userEmail || '';
   document.getElementById('subcontratista-root-email-2').textContent = userEmail || '';
-  body.innerHTML = empresa ? renderSubcontratistaDetalleHTML(empresa, true) : renderListaEmpresasSubcontratistaHTML();
+  body.innerHTML = !empresa ? renderListaEmpresasSubcontratistaHTML()
+    : miAreaSubcontratista === 'terreno' ? renderSubcontratistaTerrenoHTML(empresa, true)
+    : renderSubcontratistaDetalleHTML(empresa, true);
   restaurarEstadoAbiertoSubcontratista(raiz, body, estado);
 }
 // Listado para elegir entre las empresas de misEmpresasSubcontratista — solo
@@ -6813,6 +6823,29 @@ function renderListaEmpresasSubcontratistaHTML() {
       <div class="card-body"><div class="card-title">${esc(u.empresa)}</div></div>
       <div class="card-chevron"><svg viewBox="0 0 24 24" fill="none"><path d="M9 6l6 6-6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
     </div>`).join('')}
+  `;
+}
+// Pantalla restringida para el Área "terreno" (ver SUBCONT_TERRENO_ITEMS) —
+// un contacto así solo ve estos 3 ítems de Control mensual del mes elegido,
+// nada más del módulo Subcontratistas. Reusa filaChecklistSubcontratista
+// (misma categoría "mensual" de siempre) y el mismo picker de mes que usa
+// Control mensual en renderSubcontratistaDetalleHTML — cambiar de mes
+// refresca a través de onCambioMesSubcontratista/refrescarDetalleSubcontratista
+// como cualquier otra pantalla de Subcontratistas.
+function renderSubcontratistaTerrenoHTML(empresa, esRestringido) {
+  const volverMisEmpresas = (esRestringido && misEmpresasSubcontratista.length > 1)
+    ? `<button type="button" class="action-btn" style="margin-bottom:14px;" onclick="mostrarModoSubcontratista(null)">‹ Volver a mis empresas</button>` : '';
+  return volverMisEmpresas + `
+    <div class="subcont-section">
+      <div class="subcont-section-head">
+        <div class="subcont-section-title">Control mensual</div>
+      </div>
+      <div class="subcont-mes-picker">
+        <svg viewBox="0 0 24 24" fill="none" style="width:16px;height:16px;color:var(--ink-soft);flex-shrink:0"><path d="M4 21V8l8-5 8 5v13" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M4 11h16" stroke="currentColor" stroke-width="1.5"/></svg>
+        <input type="month" value="${mesControlSubcontratista}" onchange="onCambioMesSubcontratista(this.value,'${esc(empresa)}',${esRestringido})">
+      </div>
+      ${SUBCONT_TERRENO_ITEMS.map(item => filaChecklistSubcontratista(empresa, 'mensual', item, mesControlSubcontratista)).join('')}
+    </div>
   `;
 }
 // ============================================================
@@ -7568,12 +7601,16 @@ function renderSubcontratistaDetalleHTML(empresa, esRestringido) {
         // pedido del cliente, para que dentro de una misma empresa
         // subcontratista los de Prevención no vean Documentación laboral y
         // viceversa. Vacío ("Ambas") es el valor de siempre, sin cambios.
+        // "terreno" es más acotado todavía: ni Prevención ni Documentación
+        // laboral completos, solo Charlas diarias/AST/Inspecciones de
+        // Control mensual (ver SUBCONT_TERRENO_ITEMS/renderSubcontratistaTerrenoHTML).
         const area = `<div style="margin-top:4px;">
           ${!esViewer() ? `<select onchange="editarAreaCorreoSubcontratista('${esc(c.correo)}','${esc(empresa)}',this.value)" style="font-size:11px;padding:3px 6px;border-radius:6px;border:1px solid var(--line);font-family:inherit;color:var(--ink-soft);">
             <option value=""${!c.area ? ' selected' : ''}>Ve Prevención y Documentación laboral</option>
             <option value="prevencion"${c.area === 'prevencion' ? ' selected' : ''}>Ve solo Prevención</option>
             <option value="administracion"${c.area === 'administracion' ? ' selected' : ''}>Ve solo Documentación laboral</option>
-          </select>` : `<span style="font-size:11px;color:var(--ink-soft);">${c.area === 'prevencion' ? 'Ve solo Prevención' : c.area === 'administracion' ? 'Ve solo Documentación laboral' : 'Ve Prevención y Documentación laboral'}</span>`}
+            <option value="terreno"${c.area === 'terreno' ? ' selected' : ''}>Ve solo Charlas diarias/AST/Inspecciones</option>
+          </select>` : `<span style="font-size:11px;color:var(--ink-soft);">${c.area === 'prevencion' ? 'Ve solo Prevención' : c.area === 'administracion' ? 'Ve solo Documentación laboral' : c.area === 'terreno' ? 'Ve solo Charlas diarias/AST/Inspecciones' : 'Ve Prevención y Documentación laboral'}</span>`}
         </div>`;
         return `<div class="doc-row" style="display:block;"><span>${esc(c.correo)}</span>${actividad}${area}</div>`;
       }).join('') || '<div class="empty-sub">Sin correos asignados todavía</div>'}
@@ -8023,9 +8060,11 @@ async function onAgregarCorreoSubcontratista(ev, empresa) {
 }
 // Área de un contacto subcontratista en concreto (columna F de USUARIOS) —
 // "" ve Prevención y Documentación laboral (de siempre), "prevencion"/
-// "administracion" lo deja fijo a esa única pestaña (ver
-// miAreaSubcontratista/tabsSubcontratista/mostrarModoSubcontratista).
-// Admin-only, como el resto de la gestión de "Correos autorizados".
+// "administracion" lo deja fijo a esa única pestaña, "terreno" lo deja fijo
+// a solo Charlas diarias/AST/Inspecciones (ver
+// miAreaSubcontratista/tabsSubcontratista/mostrarModoSubcontratista/
+// renderSubcontratistaTerrenoHTML). Admin-only, como el resto de la gestión
+// de "Correos autorizados".
 async function editarAreaCorreoSubcontratista(correo, empresa, area) {
   if (bloquearSiViewer()) return;
   // Hay que filtrar también por empresa, no solo por correo: desde que un
