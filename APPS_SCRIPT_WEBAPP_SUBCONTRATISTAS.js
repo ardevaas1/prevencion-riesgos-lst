@@ -138,6 +138,7 @@ function doPost(e) {
     if (accion === 'actualizarContactoLaboral') return respuesta(actualizarContactoLaboral(correo, body));
     if (accion === 'aprobarDocumentoRrhh') return respuesta(aprobarDocumentoRrhh(correo, body));
     if (accion === 'rechazarDocumentoRrhh') return respuesta(rechazarDocumentoRrhh(correo, body));
+    if (accion === 'quitarRevisionRrhh') return respuesta(quitarRevisionRrhh(correo, body));
     if (accion === 'editarMotivoRechazoRrhh') return respuesta(editarMotivoRechazoRrhh(correo, body));
     if (accion === 'editarNotaAprobacionRrhh') return respuesta(editarNotaAprobacionRrhh(correo, body));
     if (accion === 'eliminarDocumentoRrhh') return respuesta(eliminarDocumentoRrhh(correo, body));
@@ -315,6 +316,16 @@ function rechazarDocumentoRrhh(correo, body) {
   // quién lo VE es del lado del cliente, no de si se guarda o no).
   hojaSubDocs().getRange(body.fila, 12, 1, 2).setValues([[correo, Utilities.formatDate(new Date(), Session.getScriptTimeZone(), "dd-MM-yyyy HH:mm")]]);
   try { notificarRechazoDocumento(info.empresa, info.item || 'Documento', body.motivo); } catch (e) { /* best-effort */ }
+  return { ok: true };
+}
+// Deja el documento sin Estado (ver quitarRevisionDocSubcontratista en
+// app.js) — limpia Estado/MotivoRechazo (I/J) y quién/cuándo rechazó (L/M),
+// sin mandar ningún correo: es solo deshacer una revisión marcada por error.
+function quitarRevisionRrhh(correo, body) {
+  verificarPuedeEscribirRrhh(correo);
+  obtenerDocLaboralOFallar(body.fila);
+  hojaSubDocs().getRange(body.fila, 9, 1, 2).setValues([['', '']]);
+  hojaSubDocs().getRange(body.fila, 12, 1, 2).setValues([['', '']]);
   return { ok: true };
 }
 function editarMotivoRechazoRrhh(correo, body) {

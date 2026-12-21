@@ -7032,8 +7032,36 @@ async function editarNotaAprobacionDocSubcontratista(fila, notaActual) {
 // (ver aprobarDocumentoRrhh/rechazarDocumentoRrhh).
 function accionesRevisionDocSubcontratista(doc) {
   if (!doc || !puedeRevisarDocSubcontratista(doc)) return '';
+  // "Quitar revisión" — a pedido del cliente: deja el documento sin Estado
+  // (vuelve a "Sin revisar"), para un caso donde Aprobar/Rechazar se marcó
+  // por error y no corresponde simplemente cambiarlo al otro estado, sino
+  // sacarle la revisión por completo (ver quitarRevisionDocSubcontratista).
+  // Solo tiene sentido si ya quedó Aprobado o Rechazado.
+  const quitar = (doc.estado === 'Aprobado' || doc.estado === 'Rechazado')
+    ? `<button type="button" class="badge gray" style="border:none;cursor:pointer;" onclick="quitarRevisionDocSubcontratista(${doc.fila})">Quitar</button>` : '';
   return `<button type="button" class="badge green" style="border:none;cursor:pointer;" onclick="aprobarDocSubcontratista(${doc.fila})">Aprobar</button>
-    <button type="button" class="badge red" style="border:none;cursor:pointer;" onclick="rechazarDocSubcontratista(${doc.fila})">Rechazar</button>`;
+    <button type="button" class="badge red" style="border:none;cursor:pointer;" onclick="rechazarDocSubcontratista(${doc.fila})">Rechazar</button>
+    ${quitar}`;
+}
+// Deja el documento sin Estado (columna I vacía = "Sin revisar", ver
+// badgeEstadoDocSubcontratista) y limpia motivo de rechazo (J) y
+// quién/cuándo rechazó (L/M) — no manda ningún correo (no hay nada que
+// avisarle a la empresa: es solo deshacer una revisión marcada por error).
+async function quitarRevisionDocSubcontratista(fila) {
+  const doc = allSubDocs.find(d => d.fila === fila);
+  if (!puedeRevisarDocSubcontratista(doc)) { toast('No tienes permiso para esto', 'error'); return; }
+  if (!confirm('¿Quitar la revisión de este documento y dejarlo sin estado ("Sin revisar")?')) return;
+  try {
+    if (subcontratistaUsaProxy) {
+      await llamarWebAppSubcontratista('quitarRevisionRrhh', { fila });
+    } else {
+      await actualizarRangoSheet(`'${CONFIG.SHEET_SUBCONTRATISTAS_DOCS}'!I${fila}:J${fila}`, [['', '']]);
+      await actualizarRangoSheet(`'${CONFIG.SHEET_SUBCONTRATISTAS_DOCS}'!L${fila}:M${fila}`, [['', '']]);
+    }
+    toast('Revisión quitada ✓', 'ok');
+    await cargarTodo(true);
+    if (doc) refrescarDetalleSubcontratista(doc.empresa);
+  } catch (e) { toast(e.message, 'error'); }
 }
 async function aprobarDocSubcontratista(fila) {
   const doc = allSubDocs.find(d => d.fila === fila);
