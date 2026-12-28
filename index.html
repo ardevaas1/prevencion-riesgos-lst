@@ -934,6 +934,21 @@
   </div>
 </div>
 
+<!-- ===== PANEL: Texto genérico (reemplaza el prompt() feo del navegador
+     para pedir un motivo de rechazo o una nota — ver pedirTexto en app.js)
+     ===== -->
+<div class="panel hidden" id="panel-texto-generico">
+  <div class="panel-bar"><div class="pnl-back" onclick="cancelarTextoGenerico()">Cancelar</div><div class="pnl-title" id="texto-generico-titulo">Editar</div><div></div></div>
+  <div class="panel-body">
+    <form id="form-texto-generico" onsubmit="aceptarTextoGenerico(event)">
+      <div class="form-group">
+        <textarea name="texto" id="texto-generico-input" rows="4" style="width:100%;padding:10px;border:1.5px solid var(--line);border-radius:8px;font-family:inherit;box-sizing:border-box;resize:vertical;"></textarea>
+      </div>
+      <button class="btn-add" type="submit">Guardar</button>
+    </form>
+  </div>
+</div>
+
 <!-- ===== PANEL: Nuevo Incidente/Accidente ===== -->
 <div class="panel hidden" id="panel-form-incidente">
   <div class="panel-bar"><div class="pnl-back" onclick="closePanel('panel-form-incidente')">‹ Volver</div><div class="pnl-title">Nuevo incidente</div><div></div></div>

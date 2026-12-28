@@ -2483,6 +2483,34 @@ function closePanel(id) {
   el.addEventListener('transitionend', onEnd, { once: true });
   setTimeout(onEnd, 320);
 }
+// Reemplaza prompt() del navegador (la ventanita fea "ardevaas1.github.io
+// dice...") por el mismo panel deslizable que usa el resto de la app — a
+// pedido del cliente. Devuelve una Promise, igual que prompt(): el texto
+// escrito si se confirma, o null si se cancela (ver
+// aceptarTextoGenerico/cancelarTextoGenerico) — así los callers (ej.
+// rechazarDocSubcontratista) no necesitan cambiar su lógica de
+// "if (motivo === null) return;", solo agregar un await.
+let _resolverTextoGenerico = null;
+function pedirTexto(titulo, valorInicial) {
+  return new Promise(resolve => {
+    _resolverTextoGenerico = resolve;
+    document.getElementById('texto-generico-titulo').textContent = titulo;
+    const input = document.getElementById('texto-generico-input');
+    input.value = valorInicial || '';
+    openPanel('panel-texto-generico');
+    setTimeout(() => input.focus(), 350);
+  });
+}
+function aceptarTextoGenerico(ev) {
+  ev.preventDefault();
+  const valor = document.getElementById('texto-generico-input').value;
+  closePanel('panel-texto-generico');
+  if (_resolverTextoGenerico) { _resolverTextoGenerico(valor); _resolverTextoGenerico = null; }
+}
+function cancelarTextoGenerico() {
+  closePanel('panel-texto-generico');
+  if (_resolverTextoGenerico) { _resolverTextoGenerico(null); _resolverTextoGenerico = null; }
+}
 // Escala una firma para su casillero en un PDF, priorizando aprovechar el
 // ANCHO completo del casillero en vez de ajustarla entera adentro
 // (img.scaleToFit clásico): la mayoría de los casilleros de firma son
@@ -6662,7 +6690,7 @@ async function editarRutSubcontratista(empresa) {
   if (bloquearSiViewer()) return;
   const sub = allSubcontratistas.find(s => normalizarEmpresa(s.empresa) === normalizarEmpresa(empresa));
   if (!sub) return;
-  const nuevoRut = prompt('RUT de "' + empresa + '"', sub.rut || '');
+  const nuevoRut = await pedirTexto('RUT de "' + empresa + '"', sub.rut || '');
   if (nuevoRut === null) return;
   const rut = nuevoRut.trim();
   if (!rut) { toast('El RUT no puede quedar vacío', 'error'); return; }
@@ -6699,9 +6727,9 @@ async function editarContactoLaboralSubcontratista(empresa) {
   if (bloquearSiViewer()) return;
   const sub = allSubcontratistas.find(s => normalizarEmpresa(s.empresa) === normalizarEmpresa(empresa));
   if (!sub) return;
-  const correo = prompt('Correo de contacto (empresa o área encargada):', sub.correoContacto || '');
+  const correo = await pedirTexto('Correo de contacto (empresa o área encargada)', sub.correoContacto || '');
   if (correo === null) return;
-  const telefono = prompt('Teléfono de contacto:', sub.telefonoContacto || '');
+  const telefono = await pedirTexto('Teléfono de contacto', sub.telefonoContacto || '');
   if (telefono === null) return;
   try {
     if (subcontratistaUsaProxy) {
@@ -6976,7 +7004,7 @@ function motivoRechazoHtml(doc) {
 async function editarMotivoRechazoDocSubcontratista(fila, motivoActual) {
   const doc = allSubDocs.find(d => d.fila === fila);
   if (!puedeRevisarDocSubcontratista(doc)) { toast('No tienes permiso para editar este motivo', 'error'); return; }
-  const motivo = prompt('Editar motivo del rechazo:', motivoActual || '');
+  const motivo = await pedirTexto('Editar motivo del rechazo', motivoActual || '');
   if (motivo === null) return;
   if (!motivo.trim()) { toast('Escribe un motivo', 'error'); return; }
   try {
@@ -7011,7 +7039,7 @@ function notaAprobacionHtml(doc) {
 async function editarNotaAprobacionDocSubcontratista(fila, notaActual) {
   const doc = allSubDocs.find(d => d.fila === fila);
   if (!puedeRevisarDocSubcontratista(doc)) { toast('No tienes permiso para agregar una nota', 'error'); return; }
-  const nota = prompt('Nota (visible solo para el equipo interno):', notaActual || '');
+  const nota = await pedirTexto('Nota (visible solo para el equipo interno)', notaActual || '');
   if (nota === null) return;
   try {
     if (subcontratistaUsaProxy) {
@@ -7094,7 +7122,7 @@ function descripcionDocSubcontratista(doc) {
 async function rechazarDocSubcontratista(fila) {
   const doc = allSubDocs.find(d => d.fila === fila);
   if (!puedeRevisarDocSubcontratista(doc)) { toast('No tienes permiso para rechazar este documento', 'error'); return; }
-  const motivo = prompt('¿Por qué se rechaza este documento?');
+  const motivo = await pedirTexto('¿Por qué se rechaza este documento?', '');
   if (motivo === null) return;
   if (!motivo.trim()) { toast('Escribe un motivo', 'error'); return; }
   const motivoFinal = motivo.trim();
