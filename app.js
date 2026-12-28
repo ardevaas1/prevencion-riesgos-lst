@@ -2494,6 +2494,17 @@ let _resolverTextoGenerico = null;
 function pedirTexto(titulo, valorInicial) {
   return new Promise(resolve => {
     _resolverTextoGenerico = resolve;
+    const panel = document.getElementById('panel-texto-generico');
+    // Todos los .panel comparten el mismo z-index — cuál queda ARRIBA lo
+    // decide el orden en el DOM (el que está más abajo en el HTML pinta
+    // encima), no cuál se abrió último. "Nota"/"Editar motivo" se piden
+    // desde ADENTRO de otro panel ya abierto (ej. panel-detalle-
+    // subcontratista, que en el HTML está MÁS ABAJO que este panel), así
+    // que sin esto quedaba tapado y no se veía. Reubicarlo como el ÚLTIMO
+    // hijo de <body> justo antes de abrirlo garantiza que siempre quede
+    // por encima de cualquier otro panel ya abierto, sin importar dónde
+    // esté definido en el HTML.
+    document.body.appendChild(panel);
     document.getElementById('texto-generico-titulo').textContent = titulo;
     const input = document.getElementById('texto-generico-input');
     input.value = valorInicial || '';
