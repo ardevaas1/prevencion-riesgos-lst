@@ -2642,7 +2642,20 @@ async function cargarTodo(silencioso) {
     // acceso directo al Sheet (ver más abajo), no hace falta repetir ese
     // intento fallido cada vez — se va derecho por la Web App.
     if (subcontratistaUsaProxy) {
-      const r = await cargarDatosProxySubcontratista();
+      let r = await cargarDatosProxySubcontratista();
+      // Antes de cerrarle la sesión a una cuenta que en USUARIOS SÍ está
+      // bien dada de alta (caso real: moldajesatrista@... reportó este
+      // error sin que nadie hubiera tocado su fila), se reintenta una vez
+      // más — un cold-start de Apps Script, o una lectura rara justo en
+      // ese instante, puede devolver "no encontrado" una sola vez aunque
+      // la fila esté perfecta; este mismo correo, segundos después, SÍ
+      // cargaba bien. forzarCierreSesion además revoca el login de
+      // Google, así que vale la pena este segundo intento antes de llegar
+      // a algo tan tajante.
+      if (r.modo !== 'rrhh' && !r.subcontratista) {
+        await new Promise(res => setTimeout(res, 1500));
+        r = await cargarDatosProxySubcontratista();
+      }
       if (r.modo === 'rrhh') {
         userRole = r.soloLectura ? 'rrhh_viewer' : 'rrhh';
         miEmpresaSubcontratista = null;
