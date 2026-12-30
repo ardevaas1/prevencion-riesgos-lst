@@ -7082,17 +7082,27 @@ function htmlPorRevisarSubcontratista(conteo) {
   return partes.length ? `<span class="badge orange">${partes.join(' · ')} por revisar</span>` : '';
 }
 
-// Círculo de estado (check verde si ya se subió algo, vacío si no) — mismo
-// lenguaje visual en todos los ítems de checklist del módulo, para que se
-// note de un vistazo qué falta sin tener que leer cada fila.
+// Círculo de estado (check verde si YA SE REVISÓ y quedó aprobado, vacío si
+// no hay nada subido) — mismo lenguaje visual en todos los ítems de
+// checklist del módulo, para que se note de un vistazo qué falta sin tener
+// que leer cada fila.
 // hayRechazo: antes el ícono quedaba igual de verde con tal de tener algún
 // archivo subido, aunque ESE archivo estuviera Rechazado — justo el caso
 // que más urge que se note de un vistazo (sin tener que leer el texto
 // chico "rechazado, revisar" al lado). Con un rechazo pendiente, el ícono
 // pasa a rojo con una X en vez del check verde.
-function iconoEstadoDoc(subido, hayRechazo) {
+// haySinRevisar: mismo problema pero al revés — un archivo recién subido
+// (sin Aprobar ni Rechazar todavía) hacía que el ícono quedara en verde
+// IGUAL que uno ya aprobado, como si no quedara nada por hacer — justo lo
+// contrario de lo que el cliente pidió con "Ver solo pendientes" (poder
+// encontrar de un vistazo qué falta por revisar). Ahora ese caso queda en
+// naranjo (ni "ya aprobado" ni "nada subido"), un tercer estado intermedio.
+function iconoEstadoDoc(subido, hayRechazo, haySinRevisar) {
   if (hayRechazo) {
     return `<div class="subcont-row-icon rechazado"><svg viewBox="0 0 24 24" fill="none" style="width:14px;height:14px"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg></div>`;
+  }
+  if (haySinRevisar) {
+    return `<div class="subcont-row-icon sin-revisar"><svg viewBox="0 0 24 24" fill="none" style="width:14px;height:14px"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="2"/><path d="M12 7v5l3.5 2" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></div>`;
   }
   return `<div class="subcont-row-icon${subido ? ' ok' : ''}">${subido
     ? '<svg viewBox="0 0 24 24" fill="none" style="width:14px;height:14px"><path d="M5 13l4 4L19 7" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>'
@@ -7257,6 +7267,22 @@ function descripcionDocSubcontratista(doc) {
   if ((doc.categoria || '').startsWith('doctrab_')) return 'Documento de un trabajador';
   return 'Documento';
 }
+// Nombre del trabajador dueño de un doc "por trabajador" (categoría
+// "doctrab_<clave>"/"laboraltrab_<clave>" — ver categoriaDocTrabajador/
+// categoriaLaboralTrabajador), o '' si el doc no es de ningún trabajador en
+// particular. Se usa para distinguir, en una lista plana de documentos
+// (ej. el checklist de "Enviar correo"), ítems con el MISMO nombre de
+// varios trabajadores distintos (ej. "Contrato de trabajo y anexos
+// firmados" se repite igual para cada uno) — sin esto no había forma de
+// saber cuál era de quién con solo mirar la lista.
+function nombreTrabajadorDeDocSubcontratista(empresa, doc) {
+  const categoria = doc.categoria || '';
+  const prefijo = categoria.startsWith('doctrab_') ? 'doctrab_' : categoria.startsWith('laboraltrab_') ? 'laboraltrab_' : null;
+  if (!prefijo) return '';
+  const clave = categoria.slice(prefijo.length);
+  const t = allTrabajadores.find(t => normalizarEmpresa(t.empresa) === normalizarEmpresa(empresa) && claveDocTrabajador(t) === clave);
+  return t ? t.nombre : '';
+}
 async function rechazarDocSubcontratista(fila) {
   const doc = allSubDocs.find(d => d.fila === fila);
   if (!puedeRevisarDocSubcontratista(doc)) { toast('No tienes permiso para rechazar este documento', 'error'); return; }
@@ -7406,7 +7432,11 @@ function abrirCorreoSubcontratista(empresa) {
     : '<div class="empty-sub">Sin correos autorizados para esta empresa</div>';
   const docs = allSubDocs.filter(d => normalizarEmpresa(d.empresa) === normalizarEmpresa(empresa)).slice().reverse();
   document.getElementById('correo-sub-docs-existentes').innerHTML = docs.length
-    ? docs.map(d => `<label><input type="checkbox" name="docExistente" value="${d.fila}"> <span class="correo-sub-doc-info"><span class="correo-sub-doc-item">${esc(descripcionDocSubcontratista(d))}</span><span class="correo-sub-doc-meta">${esc(d.archivo || 'archivo')} · ${esc((d.fecha||'').split(',')[0] || d.fecha)}</span></span></label>`).join('')
+    ? docs.map(d => {
+        const nombreTrab = nombreTrabajadorDeDocSubcontratista(empresa, d);
+        const etiqueta = nombreTrab ? `${nombreTrab} — ${descripcionDocSubcontratista(d)}` : descripcionDocSubcontratista(d);
+        return `<label><input type="checkbox" name="docExistente" value="${d.fila}"> <span class="correo-sub-doc-info"><span class="correo-sub-doc-item">${esc(etiqueta)}</span><span class="correo-sub-doc-meta">${esc(d.archivo || 'archivo')} · ${esc((d.fecha||'').split(',')[0] || d.fecha)}</span></span></label>`;
+      }).join('')
     : '<div class="empty-sub">Sin documentos subidos todavía</div>';
   openPanel('panel-correo-subcontratista');
 }
@@ -7504,14 +7534,15 @@ function filaArchivoSubcontratista(d, empresa, label, subidoPorAdmin) {
 function filaChecklistSubcontratista(empresa, categoria, item, periodo, nombreTrabajador, notaExtraHtml) {
   const docs = docsSubcontratista(empresa, categoria, item, periodo).slice().reverse();
   const hayRechazo = docs.some(d => d.estado === 'Rechazado');
+  const haySinRevisar = !hayRechazo && docs.some(d => d.estado !== 'Aprobado' && d.estado !== 'Rechazado');
   return `
     <div class="subcont-doctrab">
       <div class="subcont-doctrab-head" onclick="this.parentElement.classList.toggle('abierto')">
         <div class="subcont-doctrab-chevron"><svg viewBox="0 0 24 24" fill="none" style="width:14px;height:14px"><path d="M9 6l6 6-6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
-        ${iconoEstadoDoc(docs.length > 0, hayRechazo)}
+        ${iconoEstadoDoc(docs.length > 0, hayRechazo, haySinRevisar)}
         <div class="subcont-row-body">
           <div class="subcont-row-nombre">${esc(item)}</div>
-          <div class="subcont-row-fecha">${docs.length ? docs.length + (docs.length === 1 ? ' archivo' : ' archivos') : 'Pendiente'}${hayRechazo ? ' · <span style="color:#c62828;">rechazado, revisar</span>' : ''}</div>
+          <div class="subcont-row-fecha">${docs.length ? docs.length + (docs.length === 1 ? ' archivo' : ' archivos') : 'Pendiente'}${hayRechazo ? ' · <span style="color:#c62828;">rechazado, revisar</span>' : haySinRevisar ? ' · <span style="color:#b45309;">sin revisar</span>' : ''}</div>
         </div>
       </div>
       <div class="subcont-doctrab-body">
@@ -7593,14 +7624,15 @@ function docsRespaldoTrabajador(empresa, categoria) {
 // subcontratista puede escribir cualquier otro nombre.
 function bloqueProtocolosMinsalTrabajador(empresa, categoriaMinsal, nombreTrabajador, docs) {
   const hayRechazo = docs.some(d => d.estado === 'Rechazado');
+  const haySinRevisar = !hayRechazo && docs.some(d => d.estado !== 'Aprobado' && d.estado !== 'Rechazado');
   return `
     <div class="subcont-doctrab">
       <div class="subcont-doctrab-head" onclick="this.parentElement.classList.toggle('abierto')">
         <div class="subcont-doctrab-chevron"><svg viewBox="0 0 24 24" fill="none" style="width:14px;height:14px"><path d="M9 6l6 6-6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
-        ${iconoEstadoDoc(docs.length > 0, hayRechazo)}
+        ${iconoEstadoDoc(docs.length > 0, hayRechazo, haySinRevisar)}
         <div class="subcont-row-body">
           <div class="subcont-row-nombre">${esc(ITEM_PROTOCOLOS_MINSAL_TRABAJADOR)}</div>
-          <div class="subcont-row-fecha">${docs.length ? docs.length + (docs.length === 1 ? ' protocolo' : ' protocolos') : 'Pendiente'}${hayRechazo ? ' · <span style="color:#c62828;">rechazado, revisar</span>' : ''}</div>
+          <div class="subcont-row-fecha">${docs.length ? docs.length + (docs.length === 1 ? ' protocolo' : ' protocolos') : 'Pendiente'}${hayRechazo ? ' · <span style="color:#c62828;">rechazado, revisar</span>' : haySinRevisar ? ' · <span style="color:#b45309;">sin revisar</span>' : ''}</div>
         </div>
       </div>
       <div class="subcont-doctrab-body">
@@ -7873,7 +7905,7 @@ function renderSubcontratistaDetalleHTML(empresa, esRestringido) {
       ${procedimientosCriticos.length ? procedimientosCriticos.map(d => `
         <div class="subcont-proc-card" data-estado-doc="${(d.estado === 'Aprobado' || d.estado === 'Rechazado') ? 'revisado' : 'pendiente'}">
           <div class="subcont-proc-top">
-            ${iconoEstadoDoc(true, d.estado === 'Rechazado')}
+            ${iconoEstadoDoc(true, d.estado === 'Rechazado', d.estado !== 'Aprobado' && d.estado !== 'Rechazado')}
             <div class="subcont-proc-info">
               <div class="subcont-proc-nombre">${esc(d.item)}</div>
               <div class="subcont-proc-fecha">Subido ${esc((d.fecha||'').split(',')[0] || d.fecha)}</div>

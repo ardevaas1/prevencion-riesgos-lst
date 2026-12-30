@@ -856,6 +856,16 @@ body.is-offline #app { padding-top: 30px; }
   background: linear-gradient(145deg, #ef5350, #c62828); color: #fff;
   box-shadow: 0 2px 6px rgba(198,40,40,.35);
 }
+/* Un documento recién subido pero todavía SIN revisar (ni Aprobado ni
+   Rechazado) también necesita acción — antes quedaba igual de verde que
+   uno ya Aprobado con tal de tener algún archivo subido, escondiendo
+   justo lo que el filtro "Ver solo pendientes" existe para encontrar (ver
+   iconoEstadoDoc). Naranjo, ni "ya aprobado" (verde) ni "nada subido"
+   (gris) — un tercer estado intermedio. */
+.subcont-row-icon.sin-revisar {
+  background: linear-gradient(145deg, #ffa726, #e65100); color: #fff;
+  box-shadow: 0 2px 6px rgba(230,81,0,.35);
+}
 .subcont-row-body { flex: 1; min-width: 0; }
 .subcont-row-nombre { font-weight: 500; font-size: 14px; color: var(--ink); }
 .subcont-row-fecha { font-size: 11px; color: #999; margin-top: 1px; }
