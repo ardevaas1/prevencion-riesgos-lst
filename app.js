@@ -2232,7 +2232,7 @@ function renderModulosHome() {
   // muestra como alerta en la tarjeta de Inicio para que un admin la vea
   // sin tener que entrar al módulo (ver también el conteo por empresa en
   // renderSubcontratistas).
-  const porRevisarTotal = allSubDocs.filter(d => d.estado !== 'Aprobado' && d.estado !== 'Rechazado').length;
+  const porRevisarTotal = docsPorRevisarSubcontratista();
   const categorias = ['Prevención', 'Personal', 'Gestión'];
   const html = categorias.map(cat => {
     const items = modulos.filter(m => m.categoria === cat);
@@ -2951,7 +2951,8 @@ function rowToSubDoc(r, i) {
   return { fila: i+2, empresa: r[0]||'', categoria: r[1]||'', item: r[2]||'', periodo: r[3]||'',
     archivo: r[4]||'', link: r[5]||'', fecha: r[6]||'', subidoPor: r[7]||'',
     estado: r[8]||'', motivoRechazo: r[9]||'', nota: r[10]||'',
-    rechazadoPor: r[11]||'', fechaRechazo: r[12]||'' };
+    rechazadoPor: r[11]||'', fechaRechazo: r[12]||'',
+    aprobadoPor: r[13]||'', fechaAprobacion: r[14]||'' };
 }
 // Mismo mapeo que rowToSubDoc, pero para los documentos que trae una cuenta
 // rrhh por el proxy (ver cargarInicial → modo "rrhh" en
@@ -2967,7 +2968,8 @@ function rowToSubDocProxyRrhh(r) {
   return { fila: r[r.length-1], empresa: r[0]||'', categoria: r[1]||'', item: r[2]||'', periodo: r[3]||'',
     archivo: r[4]||'', link: r[5]||'', fecha: r[6]||'', subidoPor: r[7]||'',
     estado: r[8]||'', motivoRechazo: r[9]||'', nota: r[10]||'',
-    rechazadoPor: r[11]||'', fechaRechazo: r[12]||'' };
+    rechazadoPor: r[11]||'', fechaRechazo: r[12]||'',
+    aprobadoPor: r[13]||'', fechaAprobacion: r[14]||'' };
 }
 // Una fila = una actividad del "Programa Personalizado" de UN supervisor en
 // UN mes (ej. "Charla 5 minutos", frecuencia Diaria) — Dias Marcados guarda
@@ -6667,8 +6669,7 @@ function renderSubcontratistas() {
   }
   setListHTML('subcontratistas', allSubcontratistas.map(s => {
     const correos = allUsuarios.filter(u => normalizarEmpresa(u.empresa) === normalizarEmpresa(s.empresa) && u.rol === 'subcontratista').length;
-    const porRevisar = allSubDocs.filter(d => normalizarEmpresa(d.empresa) === normalizarEmpresa(s.empresa)
-      && d.estado !== 'Aprobado' && d.estado !== 'Rechazado').length;
+    const porRevisar = docsPorRevisarSubcontratista(s.empresa);
     return `
     <div class="card card--default" onclick="abrirDetalleSubcontratista('${esc(s.empresa)}')">
       <div class="card-icon modulo-icon--cont">${ic('subcontratistas',18)}</div>
@@ -6987,6 +6988,30 @@ function docsSubcontratista(empresa, categoria, item, periodo) {
 // Sheet); para mostrar el estado del ítem alcanza con la más reciente.
 function ultimoDocSubcontratista(lista) { return lista.length ? lista[lista.length - 1] : null; }
 
+// Cuenta cuántos ÍTEMS (no filas) siguen "Sin revisar" — mismo criterio que
+// ultimoDocSubcontratista: un ítem resubido varias veces (ej. Charlas
+// diarias, Listado de trabajadores mes a mes) deja varias filas en el
+// historial, pero solo la más reciente de cada una importa para saber si
+// falta revisarla; las anteriores ya quedaron reemplazadas. Sin agrupar así,
+// el contador de "por revisar" se inflaba con filas viejas ya reemplazadas
+// aunque la versión vigente de ese ítem estuviera Aprobada/Rechazada hace
+// rato (bug reportado por el cliente). allSubDocs viene en el mismo orden
+// que el Sheet (cada subida se agrega al final), así que recorrerlo de
+// principio a fin y quedarse con la última ocurrencia de cada clave ya
+// deja, por construcción, la fila más reciente de cada ítem.
+function docsPorRevisarSubcontratista(filtroEmpresa) {
+  const vigentes = {};
+  allSubDocs.forEach(d => {
+    if (filtroEmpresa && normalizarEmpresa(d.empresa) !== normalizarEmpresa(filtroEmpresa)) return;
+    // El Reglamento de Subcontratista (categoría "global") lo sube el propio
+    // admin para que la empresa lo lea — no hay nada que "revisarle".
+    if (d.categoria === 'global') return;
+    const clave = normalizarEmpresa(d.empresa) + '|' + d.categoria + '|' + d.item + '|' + d.periodo;
+    vigentes[clave] = d;
+  });
+  return Object.values(vigentes).filter(d => d.estado !== 'Aprobado' && d.estado !== 'Rechazado').length;
+}
+
 // Círculo de estado (check verde si ya se subió algo, vacío si no) — mismo
 // lenguaje visual en todos los ítems de checklist del módulo, para que se
 // note de un vistazo qué falta sin tener que leer cada fila.
@@ -7067,6 +7092,13 @@ function notaAprobacionHtml(doc) {
   return `<div class="subcont-motivo-rechazo" style="color:var(--ink-soft);">Nota: ${esc(doc.nota)}
     <a href="javascript:void(0)" onclick="editarNotaAprobacionDocSubcontratista(${doc.fila},'${escJsAttr(doc.nota)}')" style="font-size:11px;">Editar</a></div>`;
 }
+// "Quién aprobó" (columna N) — mismo criterio que "Rechazado por" (columna
+// L, ver renderResumenRechazadosSubcontratista): a pedido del cliente, solo
+// lo ve admin/superadmin, nunca viewer/rrhh/subcontratista.
+function aprobadoPorHtml(doc) {
+  if (!doc || doc.estado !== 'Aprobado' || !esAdminCompleto() || !doc.aprobadoPor) return '';
+  return `<div class="subcont-motivo-rechazo" style="color:var(--ink-soft);">Aprobado por: ${esc(doc.aprobadoPor)}</div>`;
+}
 async function editarNotaAprobacionDocSubcontratista(fila, notaActual) {
   const doc = allSubDocs.find(d => d.fila === fila);
   if (!puedeRevisarDocSubcontratista(doc)) { toast('No tienes permiso para agregar una nota', 'error'); return; }
@@ -7116,6 +7148,7 @@ async function quitarRevisionDocSubcontratista(fila) {
     } else {
       await actualizarRangoSheet(`'${CONFIG.SHEET_SUBCONTRATISTAS_DOCS}'!I${fila}:J${fila}`, [['', '']]);
       await actualizarRangoSheet(`'${CONFIG.SHEET_SUBCONTRATISTAS_DOCS}'!L${fila}:M${fila}`, [['', '']]);
+      await actualizarRangoSheet(`'${CONFIG.SHEET_SUBCONTRATISTAS_DOCS}'!N${fila}:O${fila}`, [['', '']]);
     }
     toast('Revisión quitada ✓', 'ok');
     await cargarTodo(true);
@@ -7133,6 +7166,10 @@ async function aprobarDocSubcontratista(fila) {
       await llamarWebAppSubcontratista('aprobarDocumentoRrhh', { fila });
     } else {
       await actualizarRangoSheet(`'${CONFIG.SHEET_SUBCONTRATISTAS_DOCS}'!I${fila}:J${fila}`, [['Aprobado', '']]);
+      // Columnas N/O: quién aprobó y cuándo — mismo criterio que
+      // RechazadoPor/FechaRechazo (L/M): solo se le muestra a admin/
+      // superadmin (ver notaAprobacionHtml).
+      await actualizarRangoSheet(`'${CONFIG.SHEET_SUBCONTRATISTAS_DOCS}'!N${fila}:O${fila}`, [[userEmail||'', new Date().toLocaleString('es-CL')]]);
       if (doc) await notificarAprobacionDocumento(doc.empresa, descripcionDocSubcontratista(doc));
     }
     toast('Documento aprobado ✓ — se avisó por correo a la empresa', 'ok');
@@ -7318,7 +7355,7 @@ function filaArchivoSubcontratista(d, empresa, label, subidoPorAdmin) {
         ${badgeEstadoDocSubcontratista(d)}
       </div>
       <div class="subcont-doc-actions">${accionesRevisionDocSubcontratista(d)}${botonEliminarDocSubcontratista(d, empresa)}</div>
-      ${motivoRechazoHtml(d)}${notaAprobacionHtml(d)}
+      ${motivoRechazoHtml(d)}${notaAprobacionHtml(d)}${aprobadoPorHtml(d)}
     </div>`;
 }
 // Cada ítem del checklist admite más de un archivo (ya no "uno vigente que
@@ -7720,7 +7757,7 @@ function renderSubcontratistaDetalleHTML(empresa, esRestringido) {
             ${accionesRevisionDocSubcontratista(d)}
             ${botonEliminarDocSubcontratista(d, empresa)}
           </div>
-          <div class="subcont-proc-motivo-wrap">${motivoRechazoHtml(d)}${notaAprobacionHtml(d)}</div>
+          <div class="subcont-proc-motivo-wrap">${motivoRechazoHtml(d)}${notaAprobacionHtml(d)}${aprobadoPorHtml(d)}</div>
         </div>
       `).join('') : '<div class="empty-sub" style="padding:8px 0;">Sin procedimientos subidos</div>'}
       ${!esViewer() ? `

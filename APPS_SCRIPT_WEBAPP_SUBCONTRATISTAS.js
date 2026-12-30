@@ -303,6 +303,10 @@ function aprobarDocumentoRrhh(correo, body) {
   verificarPuedeEscribirRrhh(correo);
   const info = obtenerDocLaboralOFallar(body.fila);
   hojaSubDocs().getRange(body.fila, 9, 1, 2).setValues([['Aprobado', '']]);
+  // Columnas N/O: quién aprobó y cuándo — mismo criterio que L/M
+  // (RechazadoPor/FechaRechazo): solo se le muestra a admin/superadmin del
+  // lado de app.js (ver aprobadoPorHtml), acá igual se guarda siempre.
+  hojaSubDocs().getRange(body.fila, 14, 1, 2).setValues([[correo, Utilities.formatDate(new Date(), Session.getScriptTimeZone(), "dd-MM-yyyy HH:mm")]]);
   try { notificarAprobacionDocumento(info.empresa, info.item || 'Documento'); } catch (e) { /* best-effort */ }
   return { ok: true };
 }
@@ -327,6 +331,7 @@ function quitarRevisionRrhh(correo, body) {
   obtenerDocLaboralOFallar(body.fila);
   hojaSubDocs().getRange(body.fila, 9, 1, 2).setValues([['', '']]);
   hojaSubDocs().getRange(body.fila, 12, 1, 2).setValues([['', '']]);
+  hojaSubDocs().getRange(body.fila, 14, 1, 2).setValues([['', '']]);
   return { ok: true };
 }
 function editarMotivoRechazoRrhh(correo, body) {
@@ -471,6 +476,7 @@ function listarDocumentos(correo, empresa) {
       fila[3] = normalizarPeriodo(fila[3]); // Periodo — ver normalizarPeriodo
       if (fila[1] !== 'global') fila[5] = ''; // Link — ver el mismo recorte en cargarInicial
       fila[11] = ''; // RechazadoPor — ver el mismo recorte en cargarInicial
+      fila[13] = ''; // AprobadoPor — mismo criterio (ver aprobadoPorHtml en app.js)
       filas.push(fila);
     }
   }
@@ -558,6 +564,7 @@ function cargarInicial(correo) {
         // documento, solo admin/superadmin (ver
         // renderResumenRechazadosSubcontratista en app.js).
         fila[11] = '';
+        fila[13] = ''; // Columna N (AprobadoPor) — mismo criterio (ver aprobadoPorHtml en app.js)
         filasDocs.push(fila);
       }
     }
@@ -614,6 +621,7 @@ function cargarInicial(correo) {
         // quien rechazó. OJO: esto va ANTES del push de la fila real más
         // abajo, para no correrle el índice a rowToSubDocProxyRrhh.
         copia[11] = '';
+        copia[13] = ''; // Columna N (AprobadoPor) — mismo criterio (ver aprobadoPorHtml en app.js)
         copia.push(i + 1); // número de fila real del Sheet (1-based)
         filasDocsLaboral.push(copia);
       }
