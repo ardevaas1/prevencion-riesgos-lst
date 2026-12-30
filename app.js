@@ -7383,7 +7383,7 @@ function abrirCorreoSubcontratista(empresa) {
     : '<div class="empty-sub">Sin correos autorizados para esta empresa</div>';
   const docs = allSubDocs.filter(d => normalizarEmpresa(d.empresa) === normalizarEmpresa(empresa)).slice().reverse();
   document.getElementById('correo-sub-docs-existentes').innerHTML = docs.length
-    ? docs.map(d => `<label><input type="checkbox" name="docExistente" value="${d.fila}"> ${esc(descripcionDocSubcontratista(d))} — ${esc(d.archivo || 'archivo')} (${esc((d.fecha||'').split(',')[0] || d.fecha)})</label>`).join('')
+    ? docs.map(d => `<label><input type="checkbox" name="docExistente" value="${d.fila}"> <span class="correo-sub-doc-info"><span class="correo-sub-doc-item">${esc(descripcionDocSubcontratista(d))}</span><span class="correo-sub-doc-meta">${esc(d.archivo || 'archivo')} · ${esc((d.fecha||'').split(',')[0] || d.fecha)}</span></span></label>`).join('')
     : '<div class="empty-sub">Sin documentos subidos todavía</div>';
   openPanel('panel-correo-subcontratista');
 }
