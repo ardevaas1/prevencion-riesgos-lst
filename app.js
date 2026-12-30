@@ -2242,7 +2242,7 @@ function renderModulosHome() {
       <div class="modulos-lista">${items.map(m => `
         <div class="modulo-card" onclick="irPagina('${m.key}')">
           <div class="modulo-icon">${ICONS[m.key]}</div>
-          <div class="modulo-info"><div class="modulo-nombre">${m.nombre}${m.key === 'subcontratistas' && porRevisarTotal ? ` <span class="badge orange">${porRevisarTotal} por revisar</span>` : ''}</div><div class="modulo-desc">${m.desc}</div></div>
+          <div class="modulo-info"><div class="modulo-nombre">${m.nombre}${m.key === 'subcontratistas' ? ` ${htmlPorRevisarSubcontratista(porRevisarTotal)}` : ''}</div><div class="modulo-desc">${m.desc}</div></div>
         </div>`).join('')}</div>`;
   }).join('');
   setListHTML('modulos-home', html);
@@ -6670,12 +6670,15 @@ function renderSubcontratistas() {
   setListHTML('subcontratistas', allSubcontratistas.map(s => {
     const correos = allUsuarios.filter(u => normalizarEmpresa(u.empresa) === normalizarEmpresa(s.empresa) && u.rol === 'subcontratista').length;
     const porRevisar = docsPorRevisarSubcontratista(s.empresa);
+    const partesPorRevisar = [];
+    if (porRevisar.prevencion) partesPorRevisar.push(`${porRevisar.prevencion} Prevención`);
+    if (porRevisar.laboral) partesPorRevisar.push(`${porRevisar.laboral} Doc. laboral`);
     return `
     <div class="card card--default" onclick="abrirDetalleSubcontratista('${esc(s.empresa)}')">
       <div class="card-icon modulo-icon--cont">${ic('subcontratistas',18)}</div>
       <div class="card-body">
         <div class="card-title">${esc(s.empresa)}</div>
-        <div class="card-sub">${correos} correo(s) autorizado(s)${porRevisar ? ` · <span style="color:#b45309;">${porRevisar} por revisar</span>` : ''}</div>
+        <div class="card-sub">${correos} correo(s) autorizado(s)${partesPorRevisar.length ? ` · <span style="color:#b45309;">${partesPorRevisar.join(' · ')} por revisar</span>` : ''}</div>
       </div>
       <div class="card-chevron"><svg viewBox="0 0 24 24" fill="none"><path d="M9 6l6 6-6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
     </div>`;
@@ -6999,6 +7002,10 @@ function ultimoDocSubcontratista(lista) { return lista.length ? lista[lista.leng
 // que el Sheet (cada subida se agrega al final), así que recorrerlo de
 // principio a fin y quedarse con la última ocurrencia de cada clave ya
 // deja, por construcción, la fila más reciente de cada ítem.
+// Separado por dominio (Prevención la revisa admin, Documentación laboral
+// la revisa RRHH — ver puedeRevisarDocSubcontratista): a pedido del
+// cliente, un solo número mezclado no sirve porque ninguno de los dos
+// equipos puede hacer nada con la mitad que no es suya.
 function docsPorRevisarSubcontratista(filtroEmpresa) {
   const vigentes = {};
   allSubDocs.forEach(d => {
@@ -7009,7 +7016,20 @@ function docsPorRevisarSubcontratista(filtroEmpresa) {
     const clave = normalizarEmpresa(d.empresa) + '|' + d.categoria + '|' + d.item + '|' + d.periodo;
     vigentes[clave] = d;
   });
-  return Object.values(vigentes).filter(d => d.estado !== 'Aprobado' && d.estado !== 'Rechazado').length;
+  const pendientes = Object.values(vigentes).filter(d => d.estado !== 'Aprobado' && d.estado !== 'Rechazado');
+  return {
+    prevencion: pendientes.filter(d => !esCategoriaLaboral(d.categoria)).length,
+    laboral: pendientes.filter(d => esCategoriaLaboral(d.categoria)).length,
+  };
+}
+// HTML corto para mostrar el resultado de docsPorRevisarSubcontratista —
+// mismos dos segmentos (Prevención/Documentación laboral) en Inicio y en
+// cada tarjeta de empresa, cada uno solo si tiene algo pendiente.
+function htmlPorRevisarSubcontratista(conteo) {
+  const partes = [];
+  if (conteo.prevencion) partes.push(`${conteo.prevencion} Prevención`);
+  if (conteo.laboral) partes.push(`${conteo.laboral} Doc. laboral`);
+  return partes.length ? `<span class="badge orange">${partes.join(' · ')} por revisar</span>` : '';
 }
 
 // Círculo de estado (check verde si ya se subió algo, vacío si no) — mismo
@@ -7045,7 +7065,7 @@ function botonEliminarDocSubcontratista(doc, empresa) {
 function badgeEstadoDocSubcontratista(doc) {
   if (doc.estado === 'Aprobado') return '<span class="badge green">Aprobado</span>';
   if (doc.estado === 'Rechazado') return '<span class="badge red">Rechazado</span>';
-  return '<span class="badge gray">Sin revisar</span>';
+  return '<span class="badge gray"><span class="status-dot" style="background:#fbc02d;box-shadow:0 0 0 3px rgba(251,192,45,0.2);margin-right:5px;vertical-align:middle;"></span>Sin revisar</span>';
 }
 function motivoRechazoHtml(doc) {
   if (!doc || doc.estado !== 'Rechazado' || !doc.motivoRechazo) return '';
