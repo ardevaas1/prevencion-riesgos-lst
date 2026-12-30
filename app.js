@@ -6989,6 +6989,7 @@ function renderRrhhBodyHTML() {
       <button type="button" class="action-btn" style="margin-bottom:14px;" onclick="volverListaRrhh()">‹ Volver al listado</button>
       <div class="sec-label" style="margin-top:0;">${esc(empresa)}</div>
       <button type="button" class="action-btn" style="margin-bottom:14px;" onclick="toggleFiltroPendientesSubcontratista('${escJsAttr(empresa)}')">${filtroPendientesSubcontratista ? 'Ver todo' : 'Ver solo pendientes'}</button>
+      ${!esViewer() ? `<button type="button" class="action-btn" style="margin-bottom:14px;" onclick="abrirCorreoSubcontratista('${escJsAttr(empresa)}')">Enviar correo</button>` : ''}
       ${renderDocumentacionLaboralHTML(empresa, true)}
     `;
   }
@@ -7364,6 +7365,57 @@ async function descargarZipDocumentosEmpresa(empresa) {
     window.open(r.url, '_blank');
   } catch (e) { toast(e.message, 'error'); }
 }
+// Enviar correo a una o varias personas de la empresa subcontratista, con
+// adjuntos (un archivo nuevo subido acá mismo, y/o uno ya subido antes a
+// cualquier ítem de esta empresa), y queda respaldo en una hoja aparte
+// (ver enviarCorreoSubcontratista en APPS_SCRIPT_WEBAPP_SUBCONTRATISTAS.js,
+// que escribe en SUBCONTRATISTAS_CORREOS). El envío (MailApp) siempre pasa
+// por la Web App, sea cual sea el modo de acceso de esta cuenta (igual que
+// notificarAprobacionDocumento/enviarResumenRechazosSubcontratista) — solo
+// el servidor puede mandar correos.
+let empresaCorreoSubcontratistaActual = null;
+function abrirCorreoSubcontratista(empresa) {
+  empresaCorreoSubcontratistaActual = empresa;
+  document.getElementById('form-correo-subcontratista').reset();
+  const correos = allUsuarios.filter(u => normalizarEmpresa(u.empresa) === normalizarEmpresa(empresa) && u.rol === 'subcontratista');
+  document.getElementById('correo-sub-destinatarios').innerHTML = correos.length
+    ? correos.map(u => `<label style="display:block;padding:4px 0;"><input type="checkbox" name="destinatario" value="${escJsAttr(u.correo)}"> ${esc(u.correo)}</label>`).join('')
+    : '<div class="empty-sub">Sin correos autorizados para esta empresa</div>';
+  const docs = allSubDocs.filter(d => normalizarEmpresa(d.empresa) === normalizarEmpresa(empresa)).slice().reverse();
+  document.getElementById('correo-sub-docs-existentes').innerHTML = docs.length
+    ? docs.map(d => `<label style="display:block;padding:4px 0;font-size:13px;"><input type="checkbox" name="docExistente" value="${d.fila}"> ${esc(descripcionDocSubcontratista(d))} — ${esc(d.archivo || 'archivo')} (${esc((d.fecha||'').split(',')[0] || d.fecha)})</label>`).join('')
+    : '<div class="empty-sub">Sin documentos subidos todavía</div>';
+  openPanel('panel-correo-subcontratista');
+}
+async function enviarCorreoSubcontratista(event) {
+  event.preventDefault();
+  const empresa = empresaCorreoSubcontratistaActual;
+  if (!empresa) return;
+  const form = event.target;
+  const destinatarios = [...form.querySelectorAll('input[name="destinatario"]:checked')].map(c => c.value);
+  if (!destinatarios.length) { toast('Elige al menos un destinatario', 'error'); return; }
+  const docsExistentesFilas = [...form.querySelectorAll('input[name="docExistente"]:checked')].map(c => Number(c.value));
+  const asunto = form.asunto.value.trim();
+  const mensaje = form.mensaje.value.trim();
+  if (!asunto || !mensaje) { toast('Completa el asunto y el mensaje', 'error'); return; }
+  const inputArchivos = document.getElementById('correo-sub-archivos-nuevos');
+  try {
+    const archivosNuevos = [];
+    for (const file of [...inputArchivos.files]) {
+      const b64 = await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result.split(',')[1]);
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+      });
+      archivosNuevos.push({ nombre: file.name, tipo: file.type || 'application/octet-stream', base64: b64 });
+    }
+    toast('Enviando correo...');
+    await llamarWebAppSubcontratista('enviarCorreoSubcontratista', { empresa, destinatarios, asunto, mensaje, docsExistentesFilas, archivosNuevos });
+    toast('Correo enviado ✓', 'ok');
+    closePanel('panel-correo-subcontratista');
+  } catch (e) { toast(e.message, 'error'); }
+}
 // Una fila = un archivo subido a cualquier ítem de Subcontratistas (Carpeta
 // de empresa, Control mensual, checklist por trabajador, Documentación
 // laboral, Documentos generales, Herramientas, Protocolos Minsal...) — antes
@@ -7735,7 +7787,8 @@ function renderSubcontratistaDetalleHTML(empresa, esRestringido) {
   // misma subió, ya lo tiene.
   const botonZip = esRestringido ? '' : `<button type="button" class="action-btn" style="margin-bottom:14px;" onclick="descargarZipDocumentosEmpresa('${escJsAttr(empresa)}')">Descargar todo (ZIP)</button>`;
   const botonFiltroPendientes = esRestringido ? '' : `<button type="button" class="action-btn" style="margin-bottom:14px;" onclick="toggleFiltroPendientesSubcontratista('${escJsAttr(empresa)}')">${filtroPendientesSubcontratista ? 'Ver todo' : 'Ver solo pendientes'}</button>`;
-  if (pestanaSubcontratista === 'laboral') return volverMisEmpresas + tabs + botonZip + botonFiltroPendientes + renderDocumentacionLaboralHTML(empresa, esRestringido);
+  const botonCorreo = (esRestringido || esViewer()) ? '' : `<button type="button" class="action-btn" style="margin-bottom:14px;" onclick="abrirCorreoSubcontratista('${escJsAttr(empresa)}')">Enviar correo</button>`;
+  if (pestanaSubcontratista === 'laboral') return volverMisEmpresas + tabs + botonZip + botonFiltroPendientes + botonCorreo + renderDocumentacionLaboralHTML(empresa, esRestringido);
 
   const correos = allUsuarios.filter(u => normalizarEmpresa(u.empresa) === normalizarEmpresa(empresa) && u.rol === 'subcontratista');
   const herramientas = docsSubcontratista(empresa, 'herramientas').slice().reverse();
@@ -7746,7 +7799,7 @@ function renderSubcontratistaDetalleHTML(empresa, esRestringido) {
   const trabajadoresEmpresa = allTrabajadores.filter(t => normalizarEmpresa(t.empresa) === normalizarEmpresa(empresa) && t.estado === 'Activo');
 
   const sub = allSubcontratistas.find(s => normalizarEmpresa(s.empresa) === normalizarEmpresa(empresa));
-  return volverMisEmpresas + tabs + botonZip + botonFiltroPendientes + `
+  return volverMisEmpresas + tabs + botonZip + botonFiltroPendientes + botonCorreo + `
     ${esRestringido ? '' : `
     <div class="subcont-rut-row">
       <span>RUT empresa: <b>${sub && sub.rut ? esc(sub.rut) : 'Sin registrar'}</b></span>

@@ -143,6 +143,7 @@ function doPost(e) {
     if (accion === 'editarNotaAprobacionRrhh') return respuesta(editarNotaAprobacionRrhh(correo, body));
     if (accion === 'eliminarDocumentoRrhh') return respuesta(eliminarDocumentoRrhh(correo, body));
     if (accion === 'exportarZipDocumentosEmpresa') return respuesta(exportarZipDocumentosEmpresa(correo, body));
+    if (accion === 'enviarCorreoSubcontratista') return respuesta(enviarCorreoSubcontratista(correo, body));
     return respuesta({ error: 'Acción desconocida: ' + accion });
   } catch (err) {
     return respuesta({ error: String(err.message || err) });
@@ -398,6 +399,78 @@ function exportarZipDocumentosEmpresa(correo, body) {
   const zipFile = DriveApp.getFolderById(RAIZ_DRIVE_ID).createFile(zipBlob);
   zipFile.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
   return { ok: true, url: 'https://drive.google.com/uc?export=download&id=' + zipFile.getId() };
+}
+
+// Hoja de respaldo de los correos que el admin/RRHH manda a los contactos de
+// un subcontratista desde "Enviar correo" (ver abrirCorreoSubcontratista en
+// app.js) — se crea sola la primera vez que se usa esta acción, no hace
+// falta agregarla a mano en la planilla.
+function hojaCorreosSubcontratistas() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  let sh = ss.getSheetByName('SUBCONTRATISTAS_CORREOS');
+  if (!sh) {
+    sh = ss.insertSheet('SUBCONTRATISTAS_CORREOS');
+    sh.getRange(1, 1, 1, 7).setValues([[
+      'Empresa', 'Destinatarios', 'Asunto', 'Mensaje', 'Adjuntos', 'Fecha', 'EnviadoPor'
+    ]]);
+    sh.getRange(1, 1, 1, 7).setFontWeight('bold');
+    sh.setFrozenRows(1);
+  }
+  return sh;
+}
+// Envía un correo con texto libre a uno o varios de los correos autorizados
+// de una empresa subcontratista, con adjuntos opcionales — un archivo nuevo
+// (subido ahí mismo, en base64) y/o uno ya subido antes a cualquier ítem de
+// esa empresa (se identifica por el número de fila en SUBCONTRATISTAS_DOCS).
+// Solo se puede mandar a correos que de verdad estén autorizados para esa
+// empresa (ver correosSubcontratistaDeEmpresa) — evita que se use este
+// endpoint para mandar a cualquier dirección arbitraria. Queda respaldo de
+// cada envío en SUBCONTRATISTAS_CORREOS (ver hojaCorreosSubcontratistas).
+function enviarCorreoSubcontratista(correo, body) {
+  const empresa = (body.empresa || '').toString();
+  if (!empresa) throw new Error('Falta la empresa');
+  // Mismo criterio que exportarZipDocumentosEmpresa: si esta cuenta es ella
+  // misma una cuenta subcontratista restringida, solo puede usar esto para
+  // SU(S) propia(s) empresa(s), nunca para otra — a un admin/RRHH sin
+  // restricciones (misEmpresas vacío) no se le aplica esta verificación.
+  const misEmpresas = buscarEmpresasSubcontratista(correo);
+  if (misEmpresas.length && !misEmpresas.some(function (u) { return normalizarEmpresa(u.empresa) === normalizarEmpresa(empresa); })) {
+    throw new Error('Esta cuenta no tiene acceso a esa empresa');
+  }
+  const destinatarios = (body.destinatarios || []).map(function (d) { return (d || '').toString().trim(); }).filter(Boolean);
+  if (!destinatarios.length) throw new Error('Elige al menos un destinatario');
+  const asunto = (body.asunto || '').toString().trim();
+  const mensaje = (body.mensaje || '').toString().trim();
+  if (!asunto || !mensaje) throw new Error('Falta el asunto o el mensaje');
+
+  const autorizados = correosSubcontratistaDeEmpresa(empresa);
+  destinatarios.forEach(function (d) {
+    if (autorizados.indexOf(d.toLowerCase()) === -1) throw new Error('"' + d + '" no está autorizado para esa empresa');
+  });
+
+  const blobs = [];
+  (body.archivosNuevos || []).forEach(function (a) {
+    if (!a || !a.base64) return;
+    const bytes = Utilities.base64Decode(a.base64);
+    blobs.push(Utilities.newBlob(bytes, a.tipo || 'application/octet-stream', a.nombre || 'adjunto'));
+  });
+  (body.docsExistentesFilas || []).forEach(function (fila) {
+    try {
+      const link = hojaSubDocs().getRange(Number(fila), 6).getValue();
+      const id = idDriveDesdeLink(link);
+      if (id) blobs.push(DriveApp.getFileById(id).getBlob());
+    } catch (e) { /* archivo borrado o sin acceso — se omite, el resto del correo sigue */ }
+  });
+
+  MailApp.sendEmail({ to: destinatarios.join(','), subject: asunto, body: mensaje, attachments: blobs });
+
+  hojaCorreosSubcontratistas().appendRow([
+    empresa, destinatarios.join(', '), asunto, mensaje,
+    blobs.map(function (b) { return b.getName(); }).join(', '),
+    Utilities.formatDate(new Date(), Session.getScriptTimeZone(), "dd-MM-yyyy HH:mm"),
+    correo,
+  ]);
+  return { ok: true };
 }
 
 // Deja registro de la última vez que esta cuenta se conectó (columna E de

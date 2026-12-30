@@ -196,6 +196,14 @@ function inicializarPlanilla() {
     'Rut Fiscalizador', 'Nombre', 'PIN (hash)', 'Fecha Creación'
   ]);
 
+  // Respaldo de los correos enviados desde "Enviar correo" en la ficha de
+  // cada subcontratista (ver enviarCorreoSubcontratista en
+  // APPS_SCRIPT_WEBAPP_SUBCONTRATISTAS.js) — esa función también la crea
+  // sola si hace falta, esto es solo para que quede documentada acá.
+  crearHoja(ss, 'SUBCONTRATISTAS_CORREOS', [
+    'Empresa', 'Destinatarios', 'Asunto', 'Mensaje', 'Adjuntos', 'Fecha', 'EnviadoPor'
+  ]);
+
   // Elimina la hoja "Hoja 1" / "Sheet1" default si quedó vacía
   const porDefecto = ss.getSheetByName('Hoja 1') || ss.getSheetByName('Sheet1');
   if (porDefecto && porDefecto.getLastRow() === 0 && ss.getSheets().length > 1) {

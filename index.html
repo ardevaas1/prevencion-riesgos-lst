@@ -1046,6 +1046,30 @@
   <div class="panel-body" id="detalle-subcontratista-body"></div>
 </div>
 
+<!-- ===== PANEL: Enviar correo a subcontratista (con respaldo) ===== -->
+<div class="panel hidden" id="panel-correo-subcontratista">
+  <div class="panel-bar"><div class="pnl-back" onclick="closePanel('panel-correo-subcontratista')">‹ Volver</div><div class="pnl-title">Enviar correo</div><div></div></div>
+  <div class="panel-body">
+    <form id="form-correo-subcontratista" onsubmit="enviarCorreoSubcontratista(event)">
+      <div class="form-group">
+        <label>Destinatarios (correos autorizados de esta empresa)</label>
+        <div id="correo-sub-destinatarios"></div>
+      </div>
+      <div class="form-group"><label>Asunto</label><input type="text" name="asunto" required style="width:100%;padding:10px;border:1.5px solid var(--line);border-radius:8px;font-family:inherit;box-sizing:border-box;"></div>
+      <div class="form-group"><label>Mensaje</label><textarea name="mensaje" rows="5" required style="width:100%;padding:10px;border:1.5px solid var(--line);border-radius:8px;font-family:inherit;box-sizing:border-box;"></textarea></div>
+      <div class="form-group">
+        <label>Adjuntar documentos ya subidos (opcional)</label>
+        <div id="correo-sub-docs-existentes"></div>
+      </div>
+      <div class="form-group">
+        <label>Adjuntar archivo nuevo (opcional, puedes elegir varios)</label>
+        <input type="file" id="correo-sub-archivos-nuevos" multiple style="width:100%;">
+      </div>
+      <button class="btn-add" type="submit">Enviar correo</button>
+    </form>
+  </div>
+</div>
+
 <!-- ===== PANEL: Entrega de EPP ===== -->
 <div class="panel hidden" id="panel-form-epp">
   <div class="panel-bar"><div class="pnl-back" onclick="closePanel('panel-form-epp')">‹ Volver</div><div class="pnl-title">Entrega de EPP</div><div></div></div>
