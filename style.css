@@ -1973,6 +1973,11 @@ a.action-btn { text-decoration: none; }
     transform: translateX(100%);
   }
   .panel:not(.hidden) { transform: translateX(0); }
+  /* La ficha de un subcontratista (tabs, varios botones de acción,
+     secciones con checklists, trabajadores...) tiene mucho más contenido
+     que un formulario corto — a los 560px/85vh de arriba se sentía muy
+     apretada para navegar, a pedido del cliente. */
+  #panel-detalle-subcontratista { width: 760px; max-height: 92vh; }
   .panel-bar {
     padding: 18px 24px;
     height: auto;
