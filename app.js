@@ -2786,7 +2786,7 @@ async function cargarTodo(silencioso) {
     if (cuenta.rol === 'subcontratista') {
       const [subs, docs, trab] = await fetchSheetsBatch([
         `'${CONFIG.SHEET_SUBCONTRATISTAS}'!A2:F20000`,
-        `'${CONFIG.SHEET_SUBCONTRATISTAS_DOCS}'!A2:K20000`,
+        `'${CONFIG.SHEET_SUBCONTRATISTAS_DOCS}'!A2:O20000`,
         `'${CONFIG.SHEET_TRABAJADORES}'!A2:AG20000`,
       ]);
       allSubcontratistas = subs.map((r,i) => rowToSubcontratista(r,i));
@@ -2815,7 +2815,7 @@ async function cargarTodo(silencioso) {
       `'${CONFIG.SHEET_HCR}'!A2:V20000`,
       `'${CONFIG.SHEET_DIAT}'!A2:BA20000`,
       `'${CONFIG.SHEET_SUBCONTRATISTAS}'!A2:F20000`,
-      `'${CONFIG.SHEET_SUBCONTRATISTAS_DOCS}'!A2:K20000`,
+      `'${CONFIG.SHEET_SUBCONTRATISTAS_DOCS}'!A2:O20000`,
       `'${CONFIG.SHEET_PROGRAMA_PERSONALIZADO}'!A2:L40000`,
       `'${CONFIG.SHEET_MIPER_ARCHIVO}'!A2:F5000`,
       `'${CONFIG.SHEET_CAPACITACION_DS44}'!A2:M30000`,
