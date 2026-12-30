@@ -6828,9 +6828,10 @@ function cambiarPestanaSubcontratista(pestana, empresa, esRestringido) {
 // en que aparecen en el documento), ya que no tienen un id propio.
 // "Ver solo pendientes" — a pedido del cliente: con muchos ítems y
 // trabajadores, costaba encontrar qué faltaba revisar entre todo lo que ya
-// estaba Aprobado/Rechazado. Una sola variable global (no por empresa):
-// se deja prendido a propósito al cambiar de empresa, para poder revisar
-// varias seguidas sin tener que volver a activarlo cada vez.
+// estaba Aprobado/Rechazado. Variable global, pero se apaga sola al entrar
+// a OTRA empresa (ver abrirDetalleSubcontratista/abrirEmpresaRrhh) — a
+// pedido del cliente, que no quede prendido "sin querer" al pasar de una
+// empresa a otra.
 let filtroPendientesSubcontratista = false;
 function toggleFiltroPendientesSubcontratista(empresa) {
   filtroPendientesSubcontratista = !filtroPendientesSubcontratista;
@@ -6861,6 +6862,13 @@ function restaurarEstadoAbiertoSubcontratista(contenedorScroll, raizPaneles, est
 }
 
 function abrirDetalleSubcontratista(empresa) {
+  // "Ver solo pendientes" no debe seguir prendido al entrar a OTRA empresa
+  // (a pedido del cliente) — pero esta misma función también se llama para
+  // refrescar la ficha de la empresa YA abierta (tras aprobar/rechazar, al
+  // cambiar de pestaña, al togglear el filtro...), ahí no corresponde
+  // apagarlo. Se compara contra el valor ANTERIOR de
+  // empresaSubcontratistaActual, antes de pisarlo con el de esta llamada.
+  if (empresa !== empresaSubcontratistaActual) filtroPendientesSubcontratista = false;
   empresaSubcontratistaActual = empresa;
   document.getElementById('pnl-title-detalle-subcontratista').textContent = empresa;
   const body = document.getElementById('detalle-subcontratista-body');
@@ -6966,6 +6974,10 @@ function mostrarModoRrhh() {
   aplicarFiltroPendientesSubcontratista(body);
 }
 function abrirEmpresaRrhh(empresa) {
+  // Mismo criterio que abrirDetalleSubcontratista: apaga "Ver solo
+  // pendientes" solo al entrar a OTRA empresa, nunca al refrescar la que ya
+  // estaba abierta.
+  if (empresa !== empresaRrhhActual) filtroPendientesSubcontratista = false;
   empresaRrhhActual = empresa;
   mostrarModoRrhh();
 }
@@ -6988,7 +7000,7 @@ function renderRrhhBodyHTML() {
     return `
       <button type="button" class="action-btn" style="margin-bottom:14px;" onclick="volverListaRrhh()">‹ Volver al listado</button>
       <div class="sec-label" style="margin-top:0;">${esc(empresa)}</div>
-      <button type="button" class="action-btn" style="margin-bottom:14px;" onclick="toggleFiltroPendientesSubcontratista('${escJsAttr(empresa)}')">${filtroPendientesSubcontratista ? 'Ver todo' : 'Ver solo pendientes'}</button>
+      <button type="button" class="action-btn${filtroPendientesSubcontratista ? ' action-btn--primary' : ''}" style="margin-bottom:14px;" onclick="toggleFiltroPendientesSubcontratista('${escJsAttr(empresa)}')">${filtroPendientesSubcontratista ? '✓ Viendo solo pendientes' : 'Ver solo pendientes'}</button>
       ${!esViewer() ? `<button type="button" class="action-btn" style="margin-bottom:14px;" onclick="abrirCorreoSubcontratista('${escJsAttr(empresa)}')">Enviar correo</button>` : ''}
       ${renderDocumentacionLaboralHTML(empresa, true)}
     `;
@@ -7786,7 +7798,7 @@ function renderSubcontratistaDetalleHTML(empresa, esRestringido) {
   // la propia cuenta subcontratista no le hace falta un ZIP de lo que ella
   // misma subió, ya lo tiene.
   const botonZip = esRestringido ? '' : `<button type="button" class="action-btn" style="margin-bottom:14px;" onclick="descargarZipDocumentosEmpresa('${escJsAttr(empresa)}')">Descargar todo (ZIP)</button>`;
-  const botonFiltroPendientes = esRestringido ? '' : `<button type="button" class="action-btn" style="margin-bottom:14px;" onclick="toggleFiltroPendientesSubcontratista('${escJsAttr(empresa)}')">${filtroPendientesSubcontratista ? 'Ver todo' : 'Ver solo pendientes'}</button>`;
+  const botonFiltroPendientes = esRestringido ? '' : `<button type="button" class="action-btn${filtroPendientesSubcontratista ? ' action-btn--primary' : ''}" style="margin-bottom:14px;" onclick="toggleFiltroPendientesSubcontratista('${escJsAttr(empresa)}')">${filtroPendientesSubcontratista ? '✓ Viendo solo pendientes' : 'Ver solo pendientes'}</button>`;
   const botonCorreo = (esRestringido || esViewer()) ? '' : `<button type="button" class="action-btn" style="margin-bottom:14px;" onclick="abrirCorreoSubcontratista('${escJsAttr(empresa)}')">Enviar correo</button>`;
   if (pestanaSubcontratista === 'laboral') return volverMisEmpresas + tabs + botonZip + botonFiltroPendientes + botonCorreo + renderDocumentacionLaboralHTML(empresa, esRestringido);
 
