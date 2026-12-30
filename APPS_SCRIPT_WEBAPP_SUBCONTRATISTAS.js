@@ -142,6 +142,7 @@ function doPost(e) {
     if (accion === 'editarMotivoRechazoRrhh') return respuesta(editarMotivoRechazoRrhh(correo, body));
     if (accion === 'editarNotaAprobacionRrhh') return respuesta(editarNotaAprobacionRrhh(correo, body));
     if (accion === 'eliminarDocumentoRrhh') return respuesta(eliminarDocumentoRrhh(correo, body));
+    if (accion === 'exportarZipDocumentosEmpresa') return respuesta(exportarZipDocumentosEmpresa(correo, body));
     return respuesta({ error: 'Acción desconocida: ' + accion });
   } catch (err) {
     return respuesta({ error: String(err.message || err) });
@@ -347,6 +348,51 @@ function eliminarDocumentoRrhh(correo, body) {
   const id = idDriveDesdeLink(info.link);
   if (id) { try { DriveApp.getFileById(id).setTrashed(true); } catch (e) { /* best-effort */ } }
   return { ok: true };
+}
+
+// Arma un .zip con TODOS los archivos subidos por una empresa (Carpeta de
+// empresa, Control mensual, Documentación laboral, Procedimientos críticos,
+// checklist por trabajador — todo junto, sin filtrar por categoría) y lo
+// deja descargable con un link directo. Corre con los permisos de quien
+// despliega este script, así que no importa quién subió cada archivo ni
+// si la cuenta que pide el ZIP tiene o no acceso directo a Drive.
+// Defensa en profundidad: si quien llama es una cuenta subcontratista,
+// solo puede pedir el ZIP de su(s) propia(s) empresa(s) — el botón del
+// lado admin (ver descargarZipDocumentosEmpresa en app.js) de todas formas
+// nunca se muestra en la vista restringida de una cuenta subcontratista,
+// pero esto cubre un llamado armado a mano al endpoint.
+function exportarZipDocumentosEmpresa(correo, body) {
+  const empresa = (body.empresa || '').toString();
+  if (!empresa) throw new Error('Falta la empresa');
+  const misEmpresas = buscarEmpresasSubcontratista(correo);
+  if (misEmpresas.length && !misEmpresas.some(function (u) { return normalizarEmpresa(u.empresa) === normalizarEmpresa(empresa); })) {
+    throw new Error('Esta cuenta no tiene acceso a esa empresa');
+  }
+  const datos = hojaSubDocs().getDataRange().getValues();
+  const blobs = [];
+  const nombresUsados = {};
+  for (let i = 1; i < datos.length; i++) {
+    const fila = datos[i];
+    if (normalizarEmpresa(fila[0]) !== normalizarEmpresa(empresa)) continue;
+    const id = idDriveDesdeLink(fila[5]);
+    if (!id) continue;
+    try {
+      const archivo = DriveApp.getFileById(id);
+      const categoria = (fila[1] || 'otros').toString().replace(/[\\/:*?"<>|]/g, '-');
+      let nombre = categoria + '/' + archivo.getName();
+      // Evita que dos archivos con el mismo nombre dentro de la misma
+      // categoría se pisen entre sí al armar el zip.
+      if (nombresUsados[nombre]) nombre = categoria + '/' + (i + 1) + '_' + archivo.getName();
+      nombresUsados[nombre] = true;
+      blobs.push(archivo.getBlob().setName(nombre));
+    } catch (e) { /* archivo borrado o sin acceso — se omite, el resto del zip sigue */ }
+  }
+  if (!blobs.length) return { ok: true, vacio: true };
+  const nombreZip = (empresa.trim().replace(/[\\/:*?"<>|]/g, '-') || 'documentos') + '.zip';
+  const zipBlob = Utilities.zip(blobs, nombreZip);
+  const zipFile = DriveApp.getFolderById(RAIZ_DRIVE_ID).createFile(zipBlob);
+  zipFile.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+  return { ok: true, url: 'https://drive.google.com/uc?export=download&id=' + zipFile.getId() };
 }
 
 // Deja registro de la última vez que esta cuenta se conectó (columna E de

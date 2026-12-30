@@ -2228,6 +2228,11 @@ function renderModulosHome() {
     // en absoluto — a pedido explícito, ese módulo queda fuera de su vista.
     .filter(m => !(miSupervisorPerfil && m.key === 'epp'))
     .map(m => ({ ...m, desc: MODULOS_DESC[m.key] }));
+  // Total de documentos "Sin revisar" de TODOS los subcontratistas — se
+  // muestra como alerta en la tarjeta de Inicio para que un admin la vea
+  // sin tener que entrar al módulo (ver también el conteo por empresa en
+  // renderSubcontratistas).
+  const porRevisarTotal = allSubDocs.filter(d => d.estado !== 'Aprobado' && d.estado !== 'Rechazado').length;
   const categorias = ['Prevención', 'Personal', 'Gestión'];
   const html = categorias.map(cat => {
     const items = modulos.filter(m => m.categoria === cat);
@@ -2237,7 +2242,7 @@ function renderModulosHome() {
       <div class="modulos-lista">${items.map(m => `
         <div class="modulo-card" onclick="irPagina('${m.key}')">
           <div class="modulo-icon">${ICONS[m.key]}</div>
-          <div class="modulo-info"><div class="modulo-nombre">${m.nombre}</div><div class="modulo-desc">${m.desc}</div></div>
+          <div class="modulo-info"><div class="modulo-nombre">${m.nombre}${m.key === 'subcontratistas' && porRevisarTotal ? ` <span class="badge orange">${porRevisarTotal} por revisar</span>` : ''}</div><div class="modulo-desc">${m.desc}</div></div>
         </div>`).join('')}</div>`;
   }).join('');
   setListHTML('modulos-home', html);
@@ -7260,6 +7265,22 @@ async function enviarResumenRechazosSubcontratista(empresa, dia, soloLaboral) {
     toast('Resumen enviado ✓', 'ok');
   } catch (e) { toast(e.message, 'error'); }
 }
+// Arma un ZIP con TODOS los archivos que esa empresa tiene subidos (Carpeta
+// de empresa, Control mensual, Documentación laboral, Procedimientos
+// críticos, checklist por trabajador, todo junto) — se arma del lado del
+// Apps Script (ver exportarZipDocumentosEmpresa en
+// APPS_SCRIPT_WEBAPP_SUBCONTRATISTAS.js), que ya tiene acceso directo a cada
+// archivo en Drive sea quien sea quien lo subió, en vez de intentar traer
+// cada archivo al navegador uno por uno. Puede tardar unos segundos si la
+// empresa tiene muchos documentos.
+async function descargarZipDocumentosEmpresa(empresa) {
+  toast('Generando ZIP... puede tardar unos segundos');
+  try {
+    const r = await llamarWebAppSubcontratista('exportarZipDocumentosEmpresa', { empresa });
+    if (r.vacio) { toast('Esta empresa todavía no tiene documentos subidos', 'error'); return; }
+    window.open(r.url, '_blank');
+  } catch (e) { toast(e.message, 'error'); }
+}
 // Una fila = un archivo subido a cualquier ítem de Subcontratistas (Carpeta
 // de empresa, Control mensual, checklist por trabajador, Documentación
 // laboral, Documentos generales, Herramientas, Protocolos Minsal...) — antes
@@ -7619,7 +7640,11 @@ function renderSubcontratistaDetalleHTML(empresa, esRestringido) {
   // volver, igual que antes de que existiera esta función.
   const volverMisEmpresas = (esRestringido && misEmpresasSubcontratista.length > 1)
     ? `<button type="button" class="action-btn" style="margin-bottom:14px;" onclick="mostrarModoSubcontratista(null)">‹ Volver a mis empresas</button>` : '';
-  if (pestanaSubcontratista === 'laboral') return volverMisEmpresas + tabs + renderDocumentacionLaboralHTML(empresa, esRestringido);
+  // Solo del lado admin/viewer/rrhh (ver descargarZipDocumentosEmpresa) — a
+  // la propia cuenta subcontratista no le hace falta un ZIP de lo que ella
+  // misma subió, ya lo tiene.
+  const botonZip = esRestringido ? '' : `<button type="button" class="action-btn" style="margin-bottom:14px;" onclick="descargarZipDocumentosEmpresa('${escJsAttr(empresa)}')">Descargar todo (ZIP)</button>`;
+  if (pestanaSubcontratista === 'laboral') return volverMisEmpresas + tabs + botonZip + renderDocumentacionLaboralHTML(empresa, esRestringido);
 
   const correos = allUsuarios.filter(u => normalizarEmpresa(u.empresa) === normalizarEmpresa(empresa) && u.rol === 'subcontratista');
   const herramientas = docsSubcontratista(empresa, 'herramientas').slice().reverse();
@@ -7630,7 +7655,7 @@ function renderSubcontratistaDetalleHTML(empresa, esRestringido) {
   const trabajadoresEmpresa = allTrabajadores.filter(t => normalizarEmpresa(t.empresa) === normalizarEmpresa(empresa) && t.estado === 'Activo');
 
   const sub = allSubcontratistas.find(s => normalizarEmpresa(s.empresa) === normalizarEmpresa(empresa));
-  return volverMisEmpresas + tabs + `
+  return volverMisEmpresas + tabs + botonZip + `
     ${esRestringido ? '' : `
     <div class="subcont-rut-row">
       <span>RUT empresa: <b>${sub && sub.rut ? esc(sub.rut) : 'Sin registrar'}</b></span>
