@@ -7144,7 +7144,7 @@ function notaAprobacionHtml(doc) {
 // lo ve admin/superadmin, nunca viewer/rrhh/subcontratista.
 function aprobadoPorHtml(doc) {
   if (!doc || doc.estado !== 'Aprobado' || !esAdminCompleto() || !doc.aprobadoPor) return '';
-  return `<div class="subcont-motivo-rechazo" style="color:var(--ink-soft);">Aprobado por: ${esc(doc.aprobadoPor)}</div>`;
+  return `<div class="subcont-motivo-rechazo" style="color:var(--ink-soft);">Aprobado por: ${esc(doc.aprobadoPor)}${doc.fechaAprobacion ? ` — ${esc(doc.fechaAprobacion)}` : ''}</div>`;
 }
 async function editarNotaAprobacionDocSubcontratista(fila, notaActual) {
   const doc = allSubDocs.find(d => d.fila === fila);
@@ -7328,7 +7328,7 @@ function renderResumenRechazadosSubcontratista(empresa, esRestringido, soloLabor
           ${grupos[dia].map(d => `
             <div style="font-size:12px;color:var(--ink-soft);padding:4px 0;border-top:1px dashed var(--line);">
               ${esc(descripcionDocSubcontratista(d))}${d.motivoRechazo ? ' — ' + esc(d.motivoRechazo) : ''}
-              ${esAdminCompleto() && d.rechazadoPor ? `<br>Rechazado por: ${esc(d.rechazadoPor)}` : ''}
+              ${esAdminCompleto() && d.rechazadoPor ? `<br>Rechazado por: ${esc(d.rechazadoPor)}${d.fechaRechazo ? ` — ${esc(d.fechaRechazo)}` : ''}` : ''}
             </div>
           `).join('')}
         </div>
@@ -7379,11 +7379,11 @@ function abrirCorreoSubcontratista(empresa) {
   document.getElementById('form-correo-subcontratista').reset();
   const correos = allUsuarios.filter(u => normalizarEmpresa(u.empresa) === normalizarEmpresa(empresa) && u.rol === 'subcontratista');
   document.getElementById('correo-sub-destinatarios').innerHTML = correos.length
-    ? correos.map(u => `<label style="display:block;padding:4px 0;"><input type="checkbox" name="destinatario" value="${escJsAttr(u.correo)}"> ${esc(u.correo)}</label>`).join('')
+    ? correos.map(u => `<label><input type="checkbox" name="destinatario" value="${escJsAttr(u.correo)}"> ${esc(u.correo)}</label>`).join('')
     : '<div class="empty-sub">Sin correos autorizados para esta empresa</div>';
   const docs = allSubDocs.filter(d => normalizarEmpresa(d.empresa) === normalizarEmpresa(empresa)).slice().reverse();
   document.getElementById('correo-sub-docs-existentes').innerHTML = docs.length
-    ? docs.map(d => `<label style="display:block;padding:4px 0;font-size:13px;"><input type="checkbox" name="docExistente" value="${d.fila}"> ${esc(descripcionDocSubcontratista(d))} — ${esc(d.archivo || 'archivo')} (${esc((d.fecha||'').split(',')[0] || d.fecha)})</label>`).join('')
+    ? docs.map(d => `<label><input type="checkbox" name="docExistente" value="${d.fila}"> ${esc(descripcionDocSubcontratista(d))} — ${esc(d.archivo || 'archivo')} (${esc((d.fecha||'').split(',')[0] || d.fecha)})</label>`).join('')
     : '<div class="empty-sub">Sin documentos subidos todavía</div>';
   openPanel('panel-correo-subcontratista');
 }

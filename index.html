@@ -1051,19 +1051,19 @@
   <div class="panel-bar"><div class="pnl-back" onclick="closePanel('panel-correo-subcontratista')">‹ Volver</div><div class="pnl-title">Enviar correo</div><div></div></div>
   <div class="panel-body">
     <form id="form-correo-subcontratista" onsubmit="enviarCorreoSubcontratista(event)">
-      <div class="form-group">
+      <div class="form-group" data-ancho-completo>
         <label>Destinatarios (correos autorizados de esta empresa)</label>
-        <div id="correo-sub-destinatarios"></div>
+        <div id="correo-sub-destinatarios" class="form-check-list"></div>
       </div>
-      <div class="form-group"><label>Asunto</label><input type="text" name="asunto" required style="width:100%;padding:10px;border:1.5px solid var(--line);border-radius:8px;font-family:inherit;box-sizing:border-box;"></div>
-      <div class="form-group"><label>Mensaje</label><textarea name="mensaje" rows="5" required style="width:100%;padding:10px;border:1.5px solid var(--line);border-radius:8px;font-family:inherit;box-sizing:border-box;"></textarea></div>
-      <div class="form-group">
+      <div class="form-group" data-ancho-completo><label>Asunto</label><input type="text" name="asunto" required></div>
+      <div class="form-group"><label>Mensaje</label><textarea name="mensaje" rows="5" required></textarea></div>
+      <div class="form-group" data-ancho-completo>
         <label>Adjuntar documentos ya subidos (opcional)</label>
-        <div id="correo-sub-docs-existentes"></div>
+        <div id="correo-sub-docs-existentes" class="form-check-list"></div>
       </div>
-      <div class="form-group">
+      <div class="form-group" data-ancho-completo>
         <label>Adjuntar archivo nuevo (opcional, puedes elegir varios)</label>
-        <input type="file" id="correo-sub-archivos-nuevos" multiple style="width:100%;">
+        <input type="file" id="correo-sub-archivos-nuevos" multiple>
       </div>
       <button class="btn-add" type="submit">Enviar correo</button>
     </form>
