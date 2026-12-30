@@ -6826,6 +6826,27 @@ function cambiarPestanaSubcontratista(pestana, empresa, esRestringido) {
 // adentro de cada trabajador) estaban abiertos y el scroll ANTES de
 // reemplazar el HTML, y se restauran después — por posición (mismo orden
 // en que aparecen en el documento), ya que no tienen un id propio.
+// "Ver solo pendientes" — a pedido del cliente: con muchos ítems y
+// trabajadores, costaba encontrar qué faltaba revisar entre todo lo que ya
+// estaba Aprobado/Rechazado. Una sola variable global (no por empresa):
+// se deja prendido a propósito al cambiar de empresa, para poder revisar
+// varias seguidas sin tener que volver a activarlo cada vez.
+let filtroPendientesSubcontratista = false;
+function toggleFiltroPendientesSubcontratista(empresa) {
+  filtroPendientesSubcontratista = !filtroPendientesSubcontratista;
+  refrescarDetalleSubcontratista(empresa);
+}
+// Agrega/saca la clase que oculta lo ya revisado (ver las reglas
+// ".oculta-revisados" en style.css) y abre de entrada cada ítem
+// (.subcont-doctrab) que tenga al menos un archivo pendiente — sin esto, el
+// archivo pendiente seguiría invisible detrás del colapsado por defecto.
+function aplicarFiltroPendientesSubcontratista(contenedor) {
+  contenedor.classList.toggle('oculta-revisados', filtroPendientesSubcontratista);
+  if (!filtroPendientesSubcontratista) return;
+  contenedor.querySelectorAll('.subcont-doctrab').forEach(el => {
+    if (el.querySelector('.subcont-doc-card[data-estado-doc="pendiente"]')) el.classList.add('abierto');
+  });
+}
 function capturarEstadoAbiertoSubcontratista(contenedorScroll, raizPaneles) {
   const paneles = [...raizPaneles.querySelectorAll('.subcont-doctrab')];
   return {
@@ -6846,6 +6867,7 @@ function abrirDetalleSubcontratista(empresa) {
   const estado = capturarEstadoAbiertoSubcontratista(body, body);
   body.innerHTML = renderSubcontratistaDetalleHTML(empresa, false);
   restaurarEstadoAbiertoSubcontratista(body, body, estado);
+  aplicarFiltroPendientesSubcontratista(body);
   openPanel('panel-detalle-subcontratista');
 }
 // Pantalla fija de la cuenta subcontratista — sin panel, sin "Volver"
@@ -6941,6 +6963,7 @@ function mostrarModoRrhh() {
   document.getElementById('rrhh-root-email-2').textContent = userEmail || '';
   body.innerHTML = renderRrhhBodyHTML();
   restaurarEstadoAbiertoSubcontratista(raiz, body, estado);
+  aplicarFiltroPendientesSubcontratista(body);
 }
 function abrirEmpresaRrhh(empresa) {
   empresaRrhhActual = empresa;
@@ -6952,10 +6975,12 @@ function volverListaRrhh() {
 }
 // Documentos de Documentación laboral sin revisar (ni Aprobado ni
 // Rechazado) de una empresa — para que RRHH vea de un vistazo, en el
-// listado, en qué empresas hay algo pendiente.
+// listado, en qué empresas hay algo pendiente. Reutiliza
+// docsPorRevisarSubcontratista (agrupa por ítem y se queda con la fila más
+// reciente) para no repetir el mismo bug ya corregido ahí: sumar filas
+// históricas ya reemplazadas inflaba este número también.
 function pendientesLaboralSubcontratista(empresa) {
-  return allSubDocs.filter(d => normalizarEmpresa(d.empresa) === normalizarEmpresa(empresa)
-    && esCategoriaLaboral(d.categoria) && d.estado !== 'Aprobado' && d.estado !== 'Rechazado').length;
+  return docsPorRevisarSubcontratista(empresa).laboral;
 }
 function renderRrhhBodyHTML() {
   if (empresaRrhhActual) {
@@ -6963,6 +6988,7 @@ function renderRrhhBodyHTML() {
     return `
       <button type="button" class="action-btn" style="margin-bottom:14px;" onclick="volverListaRrhh()">‹ Volver al listado</button>
       <div class="sec-label" style="margin-top:0;">${esc(empresa)}</div>
+      <button type="button" class="action-btn" style="margin-bottom:14px;" onclick="toggleFiltroPendientesSubcontratista('${escJsAttr(empresa)}')">${filtroPendientesSubcontratista ? 'Ver todo' : 'Ver solo pendientes'}</button>
       ${renderDocumentacionLaboralHTML(empresa, true)}
     `;
   }
@@ -7367,8 +7393,15 @@ function filaArchivoSubcontratista(d, empresa, label, subidoPorAdmin) {
   const nombreHtml = (userRole === 'subcontratista' && !subidoPorAdmin)
     ? `<span class="subcont-doc-nombre subcont-doc-nombre--bloqueado">${nombre}</span>`
     : `<a class="subcont-doc-nombre" href="${esc(d.link)}" target="_blank">${nombre}</a>`;
+  // data-estado-doc: lo usa el filtro "Ver solo pendientes" (ver
+  // aplicarFiltroPendientesSubcontratista) para mostrar/ocultar y para
+  // saber qué ítems (subcont-doctrab) abrir solos. El Reglamento (categoría
+  // "global") queda siempre "revisado" para ese filtro — lo sube el propio
+  // admin, no hay nada que revisarle (mismo criterio que
+  // docsPorRevisarSubcontratista).
+  const estadoFiltro = (d.estado === 'Aprobado' || d.estado === 'Rechazado' || d.categoria === 'global') ? 'revisado' : 'pendiente';
   return `
-    <div class="subcont-doc-card">
+    <div class="subcont-doc-card" data-estado-doc="${estadoFiltro}">
       ${nombreHtml}
       <div class="subcont-doc-meta">
         <span class="subcont-doc-fecha">${esc((d.fecha||'').split(',')[0] || d.fecha)}</span>
@@ -7701,7 +7734,8 @@ function renderSubcontratistaDetalleHTML(empresa, esRestringido) {
   // la propia cuenta subcontratista no le hace falta un ZIP de lo que ella
   // misma subió, ya lo tiene.
   const botonZip = esRestringido ? '' : `<button type="button" class="action-btn" style="margin-bottom:14px;" onclick="descargarZipDocumentosEmpresa('${escJsAttr(empresa)}')">Descargar todo (ZIP)</button>`;
-  if (pestanaSubcontratista === 'laboral') return volverMisEmpresas + tabs + botonZip + renderDocumentacionLaboralHTML(empresa, esRestringido);
+  const botonFiltroPendientes = esRestringido ? '' : `<button type="button" class="action-btn" style="margin-bottom:14px;" onclick="toggleFiltroPendientesSubcontratista('${escJsAttr(empresa)}')">${filtroPendientesSubcontratista ? 'Ver todo' : 'Ver solo pendientes'}</button>`;
+  if (pestanaSubcontratista === 'laboral') return volverMisEmpresas + tabs + botonZip + botonFiltroPendientes + renderDocumentacionLaboralHTML(empresa, esRestringido);
 
   const correos = allUsuarios.filter(u => normalizarEmpresa(u.empresa) === normalizarEmpresa(empresa) && u.rol === 'subcontratista');
   const herramientas = docsSubcontratista(empresa, 'herramientas').slice().reverse();
@@ -7712,7 +7746,7 @@ function renderSubcontratistaDetalleHTML(empresa, esRestringido) {
   const trabajadoresEmpresa = allTrabajadores.filter(t => normalizarEmpresa(t.empresa) === normalizarEmpresa(empresa) && t.estado === 'Activo');
 
   const sub = allSubcontratistas.find(s => normalizarEmpresa(s.empresa) === normalizarEmpresa(empresa));
-  return volverMisEmpresas + tabs + botonZip + `
+  return volverMisEmpresas + tabs + botonZip + botonFiltroPendientes + `
     ${esRestringido ? '' : `
     <div class="subcont-rut-row">
       <span>RUT empresa: <b>${sub && sub.rut ? esc(sub.rut) : 'Sin registrar'}</b></span>
@@ -7761,7 +7795,7 @@ function renderSubcontratistaDetalleHTML(empresa, esRestringido) {
         <span class="subcont-progress${procedimientosCriticos.length ? ' completo' : ''}">${procedimientosCriticos.length}</span>
       </div>
       ${procedimientosCriticos.length ? procedimientosCriticos.map(d => `
-        <div class="subcont-proc-card">
+        <div class="subcont-proc-card" data-estado-doc="${(d.estado === 'Aprobado' || d.estado === 'Rechazado') ? 'revisado' : 'pendiente'}">
           <div class="subcont-proc-top">
             ${iconoEstadoDoc(true, d.estado === 'Rechazado')}
             <div class="subcont-proc-info">

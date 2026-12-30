@@ -911,6 +911,13 @@ body.is-offline #app { padding-top: 30px; }
    saturado — se expande solo el que se toca. ── */
 .subcont-doctrab { border-bottom: 1px solid #f0f0f0; }
 .subcont-doctrab:last-child { border-bottom: none; }
+/* Filtro "Ver solo pendientes" (ver aplicarFiltroPendientesSubcontratista en
+   app.js): oculta cada archivo/procedimiento ya revisado, y el ítem
+   completo (.subcont-doctrab) si NINGUNO de sus archivos quedó pendiente —
+   JS ya se encarga de abrir solo los que sí tienen algo pendiente. */
+.oculta-revisados .subcont-doc-card[data-estado-doc="revisado"],
+.oculta-revisados .subcont-proc-card[data-estado-doc="revisado"] { display: none; }
+.oculta-revisados .subcont-doctrab:not(:has(.subcont-doc-card[data-estado-doc="pendiente"])) { display: none; }
 .subcont-doctrab-head {
   display: flex; align-items: center; gap: 10px; padding: 10px 4px; cursor: pointer;
   border-radius: 10px; transition: background .12s;
