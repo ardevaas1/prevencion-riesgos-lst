@@ -2456,9 +2456,18 @@ function openPanel(id) {
   // Fuerza la posición inicial ANTES de mostrar el panel, para que el
   // navegador tenga un punto de partida real desde el cual animar
   // (si no, la primera apertura no se desliza: aparece de golpe).
-  el.style.transform = 'translateX(100%)';
+  // En escritorio el panel es un modal centrado (no un cajón que entra
+  // desde el borde) — un translateX ahí se ve como un salto/"pegado" en
+  // vez de una entrada suave, así que ahí anima con un fundido + achique
+  // sutil en vez de desplazamiento lateral.
+  const esEscritorio = window.innerWidth >= 900;
+  el.style.transform = esEscritorio ? 'scale(0.96) translateY(10px)' : 'translateX(100%)';
+  el.style.opacity = '0';
   el.classList.remove('hidden');
-  requestAnimationFrame(() => requestAnimationFrame(() => { el.style.transform = 'translateX(0)'; }));
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    el.style.transform = esEscritorio ? 'scale(1) translateY(0)' : 'translateX(0)';
+    el.style.opacity = '1';
+  }));
 
   if (window.innerWidth >= 900 && !document.getElementById('panel-overlay')) {
     const ov = document.createElement('div');
@@ -2473,7 +2482,9 @@ function openPanel(id) {
 }
 function closePanel(id) {
   const el = document.getElementById(id);
-  el.style.transform = 'translateX(100%)';
+  const esEscritorio = window.innerWidth >= 900;
+  el.style.transform = esEscritorio ? 'scale(0.96) translateY(10px)' : 'translateX(100%)';
+  el.style.opacity = '0';
   let cerrado = false;
   function onEnd() {
     if (cerrado) return;
