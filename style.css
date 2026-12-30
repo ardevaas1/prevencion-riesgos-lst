@@ -1035,7 +1035,7 @@ body.is-offline #app { padding-top: 30px; }
   font-size: 13px; font-weight: 600;
   display: flex; align-items: center; justify-content: center; gap: 6px;
   cursor: pointer; box-sizing: border-box;
-  transition: background .1s;
+  transition: background .18s, color .18s, border-color .18s, box-shadow .18s;
 }
 .action-btn:active { background: #f7f7f8; }
 /* Cerrar sesión es una acción distinta a "Actualizar datos"/Drive/Sheets
@@ -1066,6 +1066,7 @@ a.action-btn { text-decoration: none; }
   border: 1.5px solid var(--line); background: #fff; color: var(--ink-soft);
   font-size: 13px; font-weight: 600; font-family: inherit; cursor: pointer;
   text-align: center;
+  transition: background .18s, color .18s, border-color .18s, box-shadow .18s;
 }
 .subcont-tab.active { background: var(--accent); color: #fff; border-color: var(--accent); box-shadow: 0 3px 8px rgba(var(--accent-rgb),0.3); }
 .subcont-tab:active:not(.active) { background: var(--neutral-soft); }
@@ -1252,7 +1253,11 @@ a.action-btn { text-decoration: none; }
 }
 .toast.error { background: #c62828; }
 .toast.ok { background: #2e7d32; }
+/* Despedida simétrica a la entrada (fadeup) — antes se iba de golpe a
+   display:none sin aviso (ver toast() en app.js). */
+.toast.cerrando { animation: fadedown 0.22s ease forwards; }
 @keyframes fadeup { from { opacity:0; transform: translateX(-50%) translateY(8px); } to { opacity:1; transform: translateX(-50%) translateY(0); } }
+@keyframes fadedown { from { opacity:1; transform: translateX(-50%) translateY(0); } to { opacity:0; transform: translateX(-50%) translateY(8px); } }
 
 /* ── Checklist de EPP (Entrega de EPP: varios ítems + cantidad, tipo menú) ── */
 .epp-checklist { display: flex; flex-direction: column; }

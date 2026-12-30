@@ -2091,7 +2091,14 @@ function toast(msg, type) {
   el.className = 'toast' + (type ? ' ' + type : '');
   el.classList.remove('hidden');
   clearTimeout(el._t);
-  el._t = setTimeout(() => el.classList.add('hidden'), 2600);
+  clearTimeout(el._t2);
+  // Entra con un fadeup (ver @keyframes); antes se iba de golpe (display:none
+  // directo) — ahora también se despide con un fundido simétrico
+  // (".cerrando", ver style.css) antes de ocultarse de verdad.
+  el._t = setTimeout(() => {
+    el.classList.add('cerrando');
+    el._t2 = setTimeout(() => { el.classList.add('hidden'); el.classList.remove('cerrando'); }, 220);
+  }, 2600);
   // Si el guardado falló, el botón "Guardando..." (ver el listener de
   // submit más arriba) se reactiva para que el usuario pueda reintentar.
   if (type === 'error') reactivarBotonesGuardar();
@@ -7125,7 +7132,7 @@ function botonEliminarDocSubcontratista(doc, empresa) {
 function badgeEstadoDocSubcontratista(doc) {
   if (doc.estado === 'Aprobado') return '<span class="badge green">Aprobado</span>';
   if (doc.estado === 'Rechazado') return '<span class="badge red">Rechazado</span>';
-  return '<span class="badge gray"><span class="status-dot" style="background:#fbc02d;box-shadow:0 0 0 3px rgba(251,192,45,0.2);margin-right:5px;vertical-align:middle;"></span>Sin revisar</span>';
+  return '<span class="badge gray"><span class="status-dot" style="background:#e65100;box-shadow:0 0 0 3px rgba(230,81,0,0.2);margin-right:5px;vertical-align:middle;"></span>Sin revisar</span>';
 }
 function motivoRechazoHtml(doc) {
   if (!doc || doc.estado !== 'Rechazado' || !doc.motivoRechazo) return '';
